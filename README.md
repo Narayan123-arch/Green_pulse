@@ -1,4 +1,4 @@
 # Green_pulse
 
 
-gg
+Smart Waste Reporting System
