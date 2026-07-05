@@ -1,20 +1,45 @@
 from rest_framework import serializers
-from django.contrib.auth import get_user_model  
+from django.contrib.auth import get_user_model
 
 User = get_user_model()
+
 class RegisterSerializer(serializers.ModelSerializer):
+
     password = serializers.CharField(
         write_only=True,
-        min_length=6,
+        min_length=6
     )
     password2 = serializers.CharField(
         write_only=True,
-        min_length=6,
+        min_length=6
     )
 
     class Meta:
-        model = User
-        fields = ["username", "email", "password", "password2", "phone"]
+        model  = User
+        fields = [
+            "username",
+            "email",
+            "password",
+            "password2",
+            "role"  # role is always citizen, but we still need to accept it
+        ]
+        extra_kwargs = {
+            "email": {"required": True}
+        }
+
+    def validate_email(self, value):
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError(
+                "Email already registered"
+            )
+        return value
+
+    def validate_username(self, value):
+        if User.objects.filter(username=value).exists():
+            raise serializers.ValidationError(
+                "Username already taken"
+            )
+        return value
 
     def validate(self, data):
         if data["password"] != data["password2"]:
@@ -25,17 +50,26 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data.pop("password2")
+
+      
         user = User.objects.create_user(
-            username=validated_data["username"],
-            email=validated_data["email"],
-            password=validated_data["password"],
-            phone=validated_data["phone"],
-            role="citizen"
+            username = validated_data["username"],
+            email    = validated_data["email"],
+            password = validated_data["password"],
+            role     = "citizen"   # hardcoded always
         )
         return user
 
+
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
-        model=User
-        fields=["id","username","email","phone","role","points","badge"]
-        read_only_fields=["id","points","badge"]
+        model  = User
+        fields = [
+            "id", "username",
+            "email", "role",
+            "points", "badge"
+        ]
+        read_only_fields = [
+            "id", "role",      # citizen cannot change own role
+            "points", "badge"  # only system changes these
+        ]
