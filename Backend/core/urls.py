@@ -10,7 +10,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
 
     # your app urls
-    path('api/', include('your_app.urls')),
+    path('api/', include('users.urls')),
 
     # JWT
     path('api/login/', TokenObtainPairView.as_view()),
