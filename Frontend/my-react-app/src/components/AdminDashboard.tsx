@@ -1,345 +1,392 @@
 import React, { useState } from 'react';
 import { 
-  Shield, 
+  ShieldCheck, 
   LogOut, 
+  MapPin, 
+  Clock, 
   AlertCircle, 
-  CheckCircle2, 
+  CheckCircle, 
   BarChart3, 
-  Settings, 
-  LayoutDashboard,
-  FileText, // Safely handles logs and the Paper category view
-  Users,
-  Bell,
+  Settings,
+  Eye,
+  X,
+  Trash2,
+  Filter,
   Search,
-  ArrowUpRight,
-  Leaf,
-  Flame,
-  Package,
-  Wrench
+  RefreshCw
 } from 'lucide-react';
 
-type ReviewFilterType = 'All' | 'Needs Review' | 'Reviewed';
-type DashboardView = 'Overview' | 'Paper' | 'Plastic' | 'Biodegradable' | 'Cardboard' | 'Metal' | 'Incidents' | 'Citizens';
-
-interface StatCardProps {
-  value: string | number;
-  label: string;
-  icon: React.ReactNode;
-  iconBgColor: string;
-  iconColor: string;
-  trend?: string;
-}
-
-const StatCard = ({ value, label, icon, iconBgColor, iconColor, trend }: StatCardProps) => {
-  return (
-    <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-start flex-1 min-w-[240px] transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-emerald-100 group">
-      <div className="flex flex-col gap-2">
-        <span className="text-xs font-semibold text-gray-400 tracking-wider uppercase">{label}</span>
-        <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-bold text-gray-900 tracking-tight">{value}</span>
-          {trend && <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-md">{trend}</span>}
-        </div>
-      </div>
-      <div className={`p-3 rounded-xl ${iconBgColor} ${iconColor} flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-sm`}>
-        {icon}
-      </div>
-    </div>
-  );
-};
-
-interface ReportItem {
+interface WasteReport {
   id: string;
-  title: string;
-  category: 'Paper' | 'Plastic' | 'Biodegradable' | 'Cardboard' | 'Metal';
-  reporter: string;
-  date: string;
-  status: 'Needs Review' | 'Reviewed';
-  confidence: number;
+  photo_url: string;
+  ai_classification_status: 'needs_review' | 'manually_reviewed';
+  status: 'pending' | 'acknowledged' | 'in_progress' | 'resolved' | 'rejected';
+  waste_type: 'paper' | 'plastic' | 'biodegradable' | 'cardboard' | 'metal' | 'unclassified';
+  address?: string;
+  latitude: number;
+  longitude: number;
+  created_at: string;
+  ai_confidence: number | null;
 }
 
-const mockReports: ReportItem[] = [
-  { id: "REP-042", title: "Discarded delivery packaging pile up", category: "Cardboard", reporter: "Siddharth S.", date: "Today, 02:40 PM", status: "Needs Review", confidence: 94 },
-  { id: "REP-041", title: "Single-use bottles clogging city drainage", category: "Plastic", reporter: "Anjali K.", date: "Today, 11:15 AM", status: "Needs Review", confidence: 88 },
-  { id: "REP-040", title: "Rotting organic food waste behind market", category: "Biodegradable", reporter: "Rohan M.", date: "Yesterday", status: "Reviewed", confidence: 97 },
-  { id: "REP-039", title: "Scrap metal sheets dumped by roadside", category: "Metal", reporter: "Kiran P.", date: "2 days ago", status: "Needs Review", confidence: 91 },
-  { id: "REP-038", title: "Shredded office documents collection", category: "Paper", reporter: "Deepa R.", date: "3 days ago", status: "Reviewed", confidence: 85 },
-];
+type ReviewFilter = 'needs_review' | 'manually_reviewed' | 'all';
 
-export default function AdminDashboard() {
-  const [currentView, setCurrentView] = useState<DashboardView>('Overview');
-  const [activeStatusFilter, setActiveStatusFilter] = useState<ReviewFilterType>('All');
-  const [searchQuery, setSearchQuery] = useState('');
+export function AdminDashboard() {
+  // Cleared out initial logs as requested to reflect the clean state
+  const [reports, setReports] = useState<WasteReport[]>([]);
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('needs_review');
+  const [selectedReport, setSelectedReport] = useState<WasteReport | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const handleSignOut = () => {
-    console.log('Signing out...');
+  // Dynamic filter combination (Status Filter + Search Query)
+  const filteredReports = reports.filter((report) => {
+    const matchesFilter =
+      reviewFilter === 'all' ||
+      (reviewFilter === 'needs_review' && report.ai_classification_status === 'needs_review') ||
+      (reviewFilter === 'manually_reviewed' && report.ai_classification_status === 'manually_reviewed');
+
+    const matchesSearch =
+      report.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      report.waste_type.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (report.address && report.address.toLowerCase().includes(searchTerm.toLowerCase()));
+
+    return matchesFilter && matchesSearch;
+  });
+
+  // Simulated pull-to-refresh/re-sync action handler
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    setTimeout(() => {
+      setIsRefreshing(false);
+    }, 1000);
   };
 
-  // 1. Filter reports based on the selected Sidebar Category View
-  const viewReports = mockReports.filter(report => {
-    if (currentView === 'Overview' || currentView === 'Incidents') return true;
-    return report.category === currentView;
-  });
-
-  // 2. Further filter based on Top Review Status pills and search bar string queries
-  const finalFilteredReports = viewReports.filter(report => {
-    const matchesStatus = activeStatusFilter === 'All' || report.status === activeStatusFilter;
-    const matchesSearch = report.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          report.category.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
-
-  // Dynamic metrics computations scoped to the active dashboard route
-  const needsReviewCount = viewReports.filter(r => r.status === 'Needs Review').length;
-  const reviewedCount = viewReports.filter(r => r.status === 'Reviewed').length;
-  const averageConfidence = viewReports.length 
-    ? Math.round(viewReports.reduce((acc, r) => acc + r.confidence, 0) / viewReports.length) 
+  const needsReviewCount = reports.filter((r) => r.ai_classification_status === 'needs_review').length;
+  const reviewedCount = reports.filter((r) => r.ai_classification_status === 'manually_reviewed').length;
+  const totalCount = reports.length;
+  const avgConfidence = totalCount > 0 
+    ? Math.round((reports.reduce((acc, r) => acc + (r.ai_confidence || 0), 0) / totalCount)) 
     : 0;
 
-  // Sidebar navigation alignment with corrected valid Lucide icons
-  const categoriesList: { name: DashboardView; icon: React.ReactNode }[] = [
-    { name: 'Paper', icon: <FileText className="w-4 h-4" /> },
-    { name: 'Plastic', icon: <Flame className="w-4 h-4" /> },
-    { name: 'Biodegradable', icon: <Leaf className="w-4 h-4" /> },
-    { name: 'Cardboard', icon: <Package className="w-4 h-4" /> },
-    { name: 'Metal', icon: <Wrench className="w-4 h-4" /> },
-  ];
+  const handleUpdateClassification = (id: string, newType: WasteReport['waste_type']) => {
+    setReports((prev) =>
+      prev.map((r) =>
+        r.id === id
+          ? { ...r, waste_type: newType, ai_classification_status: 'manually_reviewed', ai_confidence: 100 }
+          : r
+      )
+    );
+    setSelectedReport(null);
+  };
+
+  const handleDeleteReport = (id: string) => {
+    if (!confirm('Are you sure you want to delete this report?')) return;
+    setReports((prev) => prev.filter((r) => r.id !== id));
+    setSelectedReport(null);
+  };
+
+  const getStatusBadge = (s: WasteReport['status']) => {
+    const map: Record<string, string> = {
+      pending: 'bg-amber-50 border-amber-200 text-amber-700',
+      acknowledged: 'bg-blue-50 border-blue-200 text-blue-700',
+      in_progress: 'bg-indigo-50 border-indigo-200 text-indigo-700',
+      resolved: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+      rejected: 'bg-rose-50 border-rose-200 text-rose-700',
+    };
+    const labels: Record<string, string> = {
+      pending: 'Pending',
+      acknowledged: 'Acknowledged',
+      in_progress: 'In Progress',
+      resolved: 'Resolved',
+      rejected: 'Rejected',
+    };
+    return <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${map[s] || 'bg-gray-50 border-gray-200 text-gray-700'}`}>{labels[s]}</span>;
+  };
+
+  const formatDate = (d: string) =>
+    new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] font-sans antialiased text-gray-800 flex">
+    <div className="min-h-screen bg-[#F8FAFC] font-sans antialiased text-gray-900 selection:bg-violet-100">
       
-      {/* --- SIDEBAR PANEL --- */}
-      <aside className="w-66 bg-white border-r border-gray-100 hidden lg:flex flex-col justify-between p-6">
-        <div className="flex flex-col gap-6">
-          {/* Brand Header */}
-          <div className="flex items-center gap-3 px-2">
-            <div className="bg-[#10B981] text-white p-2.5 rounded-xl shadow-sm">
-              <Shield className="w-5 h-5" strokeWidth={2.5} />
+      {/* --- TOP BRAND ACTION BANNER --- */}
+      <header className="bg-white border-b border-gray-100 px-6 lg:px-16 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm shadow-gray-100/40">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-md shadow-violet-500/20">
+            <ShieldCheck className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold text-gray-900 tracking-tight leading-none mb-1">Admin Panel</h1>
+            <span className="text-xs text-gray-400 font-medium">System Admin</span>
+          </div>
+        </div>
+
+        <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-50 transition-all">
+          <LogOut className="w-4 h-4 text-gray-400" />
+          Sign Out
+        </button>
+      </header>
+
+      {/* --- DASHBOARD WRAPPER --- */}
+      <main className="max-w-7xl mx-auto px-6 lg:px-16 py-10 flex flex-col gap-8">
+        
+        {/* Metric Cards Matrix */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          
+          {/* Needs Review Card */}
+          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
+            <div>
+              <h3 className="text-3xl font-bold tracking-tight text-gray-900">{needsReviewCount}</h3>
+              <span className="text-xs font-semibold text-gray-400 tracking-tight mt-1 inline-block">Needs Review</span>
             </div>
-            <div className="flex flex-col">
-              <h1 className="text-base font-bold text-gray-900 leading-tight">Safa-City</h1>
-              <span className="text-[11px] text-emerald-600 font-bold tracking-wider uppercase">Admin Hub</span>
+            <div className="p-3 rounded-xl bg-orange-50 text-orange-600">
+              <AlertCircle className="w-5 h-5" />
             </div>
           </div>
 
-          {/* Navigation Links Mapping */}
-          <nav className="flex flex-col gap-1">
-            <button 
-              onClick={() => setCurrentView('Overview')}
-              className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                currentView === 'Overview' ? 'bg-[#E6F9F3] text-[#00875A]' : 'text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              Overview
-            </button>
-
-            {/* Sub-Dashboards Links */}
-            <div className="mt-3 mb-1 px-4 text-[10px] font-bold tracking-wider uppercase text-gray-400">
-              Waste Category Views
+          {/* Reviewed Card */}
+          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
+            <div>
+              <h3 className="text-3xl font-bold tracking-tight text-gray-900">{reviewedCount}</h3>
+              <span className="text-xs font-semibold text-gray-400 tracking-tight mt-1 inline-block">Reviewed</span>
             </div>
-            <div className="flex flex-col gap-0.5 border-l-2 border-gray-100 ml-3 pl-2">
-              {categoriesList.map((cat) => (
+            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-500">
+              <CheckCircle className="w-5 h-5" />
+            </div>
+          </div>
+
+          {/* Total Logs Card */}
+          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
+            <div>
+              <h3 className="text-3xl font-bold tracking-tight text-gray-900">{totalCount}</h3>
+              <span className="text-xs font-semibold text-gray-400 tracking-tight mt-1 inline-block">Total</span>
+            </div>
+            <div className="p-3 rounded-xl bg-gray-50 text-gray-500">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+          </div>
+
+          {/* Avg Confidence Card */}
+          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
+            <div>
+              <h3 className="text-3xl font-bold tracking-tight text-gray-900">{avgConfidence}%</h3>
+              <span className="text-xs font-semibold text-gray-400 tracking-tight mt-1 inline-block">Avg Confidence</span>
+            </div>
+            <div className="p-3 rounded-xl bg-gray-50 text-gray-700">
+              <Settings className="w-5 h-5" />
+            </div>
+          </div>
+        </section>
+
+        {/* Unified Controls Panel (Filters + Search + Refresh) */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-gray-100 p-3 rounded-2xl shadow-sm">
+          <div className="flex items-center gap-3 px-1">
+            <Filter className="w-4 h-4 text-gray-400 shrink-0" />
+            <span className="text-xs font-semibold text-gray-400 tracking-tight mr-1">Filter:</span>
+            <div className="flex gap-2">
+              {(['needs_review', 'manually_reviewed', 'all'] as ReviewFilter[]).map((filter) => (
                 <button
-                  key={cat.name}
-                  onClick={() => setCurrentView(cat.name)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
-                    currentView === cat.name 
-                      ? 'bg-emerald-50 text-emerald-700 font-bold' 
-                      : 'text-gray-500 hover:bg-gray-50'
+                  key={filter}
+                  onClick={() => setReviewFilter(filter)}
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    reviewFilter === filter
+                      ? 'bg-gradient-to-r from-violet-500 to-indigo-500 text-white shadow-md shadow-violet-500/20'
+                      : 'bg-[#F1F5F9] text-gray-600 hover:bg-gray-200'
                   }`}
                 >
-                  {cat.icon}
-                  {cat.name}
+                  {filter === 'needs_review' && 'Needs Review'}
+                  {filter === 'manually_reviewed' && 'Reviewed'}
+                  {filter === 'all' && 'All'}
                 </button>
               ))}
             </div>
-
-            <div className="h-px bg-gray-100 my-2"></div>
-
-            <button 
-              onClick={() => setCurrentView('Incidents')}
-              className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                currentView === 'Incidents' ? 'bg-[#E6F9F3] text-[#00875A]' : 'text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              <FileText className="w-4 h-4" />
-              Incidents
-            </button>
-            <button 
-              onClick={() => setCurrentView('Citizens')}
-              className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                currentView === 'Citizens' ? 'bg-[#E6F9F3] text-[#00875A]' : 'text-gray-500 hover:bg-gray-50'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              Citizen Registry
-            </button>
-          </nav>
-        </div>
-
-        {/* User Workspace Info Footer */}
-        <div className="border-t border-gray-100 pt-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center font-bold text-emerald-700 text-xs">
-              SA
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-semibold text-gray-800">System Admin</span>
-              <span className="text-[10px] text-gray-400">Root Access</span>
-            </div>
           </div>
-          <button onClick={handleSignOut} className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg">
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
-      </aside>
 
-      {/* --- DASHBOARD DISPLAY SYSTEM --- */}
-      <div className="flex-1 flex flex-col min-w-0">
-        
-        {/* Top Header Search Actions */}
-        <header className="bg-white border-b border-gray-100 px-8 py-4 flex items-center justify-between sticky top-0 z-10">
-          <div className="flex items-center gap-4 flex-1 max-w-md">
-            <div className="relative w-full">
+          {/* Action Group: Search and Refresh aligned neatly together */}
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="relative flex-1 md:w-72">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input 
-                type="text" 
-                placeholder={`Search inside ${currentView}...`} 
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search reports, type, address..."
+                className="w-full pl-9 pr-4 py-1.5 bg-gray-50 border border-gray-200 focus:border-violet-400 rounded-xl text-xs font-medium focus:outline-none focus:ring-4 focus:ring-violet-500/10 transition-all placeholder:text-gray-400"
               />
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-4">
-            <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-xl relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-600 rounded-full"></span>
-            </button>
-          </div>
-        </header>
-
-        {/* Content Body layout container */}
-        <main className="max-w-7xl w-full mx-auto px-8 py-8 flex flex-col gap-6">
-          
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-bold text-gray-900 tracking-tight">{currentView} Dashboard</h2>
-              {currentView !== 'Overview' && currentView !== 'Incidents' && currentView !== 'Citizens' && (
-                <span className="bg-emerald-50 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full border border-emerald-100">
-                  Isolated Channel View
-                </span>
+              {searchTerm && (
+                <button 
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded-md"
+                >
+                  <X className="w-3 h-3" />
+                </button>
               )}
             </div>
-            <p className="text-sm text-gray-500">Live summary analytics for context-specific metrics.</p>
+
+            <button 
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="p-2 text-gray-500 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 active:scale-95 border border-gray-200 rounded-xl transition-all h-[34px] w-[34px] flex items-center justify-center shrink-0"
+              title="Refresh logs"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-violet-600' : ''}`} />
+            </button>
           </div>
+        </div>
 
-          {/* Metric Cards Grid Row */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <StatCard 
-              value={needsReviewCount} 
-              label="Needs Review" 
-              icon={<AlertCircle className="w-5 h-5" />} 
-              iconBgColor="bg-amber-50" 
-              iconColor="text-amber-600" 
-            />
-            <StatCard 
-              value={reviewedCount} 
-              label="Reviewed" 
-              icon={<CheckCircle2 className="w-5 h-5" />} 
-              iconBgColor="bg-emerald-50" 
-              iconColor="text-emerald-600" 
-            />
-            <StatCard 
-              value={viewReports.length} 
-              label="Total Discovered" 
-              icon={<BarChart3 className="w-5 h-5" />} 
-              iconBgColor="bg-gray-50" 
-              iconColor="text-gray-600" 
-            />
-            <StatCard 
-              value={`${averageConfidence}%`} 
-              label="Avg Confidence" 
-              icon={<Settings className="w-5 h-5" />} 
-              iconBgColor="bg-blue-50" 
-              iconColor="text-blue-600" 
-            />
-          </section>
+        {/* Display Container (Grid or Empty State) */}
+        {filteredReports.length === 0 ? (
+          <div className="bg-white border border-gray-100 rounded-3xl py-20 px-6 text-center shadow-sm flex flex-col items-center justify-center min-h-[280px]">
+            <div className="w-16 h-16 bg-[#DCFCE7] rounded-2xl flex items-center justify-center mb-4 text-[#22C55E]">
+              <CheckCircle className="w-8 h-8" />
+            </div>
+            <h4 className="text-sm font-semibold text-gray-700 tracking-tight">
+              {searchTerm ? 'No results found matching your search' : 'All reports reviewed!'}
+            </h4>
+          </div>
+        ) : (
+          <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+            {filteredReports.map((report) => (
+              <div key={report.id} className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group hover:border-gray-200 transition-all">
+                <div className="relative">
+                  <img src={report.photo_url} alt="Waste entry" className="w-full h-44 object-cover" />
+                  <div className="absolute top-3 right-3">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase shadow-sm ${
+                      report.ai_classification_status === 'needs_review' ? 'bg-amber-500 text-white' : 'bg-emerald-500 text-white'
+                    }`}>
+                      {report.ai_classification_status === 'needs_review' ? 'Needs Review' : 'Reviewed'}
+                    </span>
+                  </div>
+                </div>
 
-          {/* Filter Status controls header panel */}
-          <section className="flex items-center justify-between border-b border-gray-100 pb-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Status Filter:</span>
-              <div className="flex gap-1 bg-gray-100 p-1 rounded-xl">
-                {(['All', 'Needs Review', 'Reviewed'] as ReviewFilterType[]).map((status) => (
-                  <button
-                    key={status}
-                    onClick={() => setActiveStatusFilter(status)}
-                    className={`px-3.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      activeStatusFilter === status ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
-                    }`}
+                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                      {getStatusBadge(report.status)}
+                      {report.waste_type !== 'unclassified' && (
+                        <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-gray-50 border border-gray-200 text-gray-600 capitalize">
+                          {report.waste_type}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-gray-500 font-medium">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                        <span className="truncate">{report.address || `${report.latitude.toFixed(4)}, ${report.longitude.toFixed(4)}`}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                        <span>{formatDate(report.created_at)}</span>
+                      </div>
+                      {report.ai_confidence !== null && (
+                        <div className="flex items-center gap-2">
+                          <BarChart3 className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                          <span className="font-semibold text-gray-700">AI Confidence: {report.ai_confidence}%</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <button 
+                    onClick={() => setSelectedReport(report)} 
+                    className="w-full py-2 bg-gray-50 border border-gray-200 text-gray-700 font-bold text-xs rounded-xl hover:bg-violet-600 hover:text-white hover:border-transparent transition-all flex items-center justify-center gap-1.5"
                   >
-                    {status}
+                    <Eye className="w-3.5 h-3.5" />
+                    Review Classification
                   </button>
-                ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {/* --- RE-CLASSIFIED POPUP MODAL DIALOG --- */}
+      {selectedReport && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative flex flex-col border border-gray-100">
+            <div className="relative">
+              <img src={selectedReport.photo_url} alt="Inspected context" className="w-full h-64 object-cover" />
+              <button 
+                onClick={() => setSelectedReport(null)} 
+                className="absolute top-4 right-4 p-2 bg-white/90 rounded-full hover:bg-white text-gray-700 shadow-sm transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="absolute bottom-4 left-4">
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold border shadow-sm ${
+                  selectedReport.ai_classification_status === 'needs_review' ? 'bg-amber-500 border-amber-400 text-white' : 'bg-emerald-500 border-emerald-400 text-white'
+                }`}>
+                  {selectedReport.ai_classification_status === 'needs_review' ? 'Awaiting Review' : 'Manually Reviewed'}
+                </span>
               </div>
             </div>
-          </section>
 
-          {/* Table display conditional switch layout logic */}
-          {finalFilteredReports.length > 0 ? (
-            <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-gray-50/70 border-b border-gray-100 text-[11px] font-bold tracking-wider uppercase text-gray-400">
-                    <th className="py-4 px-6">ID</th>
-                    <th className="py-4 px-6">Incident Summary</th>
-                    <th className="py-4 px-6">Category</th>
-                    <th className="py-4 px-6">Reporter</th>
-                    <th className="py-4 px-6">Confidence</th>
-                    <th className="py-4 px-6">Status</th>
-                    <th className="py-4 px-6 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 text-sm">
-                  {finalFilteredReports.map((report) => (
-                    <tr key={report.id} className="hover:bg-gray-50/40 transition-colors">
-                      <td className="py-4 px-6 font-mono text-xs text-emerald-600 font-bold">{report.id}</td>
-                      <td className="py-4 px-6 font-semibold text-gray-900">{report.title}</td>
-                      <td className="py-4 px-6">
-                        <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-gray-50 border border-gray-200 text-gray-600">
-                          {report.category}
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 text-gray-500 font-medium">{report.reporter}</td>
-                      <td className="py-4 px-6 font-bold text-xs text-gray-700">{report.confidence}%</td>
-                      <td className="py-4 px-6">
-                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                          report.status === 'Needs Review' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                        }`}>
-                          {report.status}
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <button className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg hover:bg-emerald-600 hover:text-white transition-all inline-flex items-center gap-1">
-                          Inspect <ArrowUpRight className="w-3 h-3" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="p-6">
+              <h3 className="text-base font-bold text-gray-900 mb-4 flex items-center gap-2 tracking-tight">
+                <Settings className="w-4 h-4 text-violet-500" />
+                Classify & Override Waste Type
+              </h3>
+
+              {selectedReport.ai_confidence !== null && (
+                <div className="mb-5 p-3.5 bg-violet-50/70 border border-violet-100 rounded-xl text-xs text-violet-800 flex justify-between items-center font-medium">
+                  <span><strong className="font-bold">Initial ML Confidence Index:</strong> {selectedReport.ai_confidence}%</span>
+                  {selectedReport.waste_type && (
+                    <span className="font-semibold bg-violet-100 px-2 py-0.5 rounded-md capitalize">Suggested: {selectedReport.waste_type}</span>
+                  )}
+                </div>
+              )}
+
+              {/* Classification Selector Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-6">
+                {(['paper', 'plastic', 'biodegradable', 'cardboard', 'metal'] as const).map((type) => {
+                  const colors: Record<string, string> = {
+                    paper: 'bg-sky-400', plastic: 'bg-rose-400', biodegradable: 'bg-emerald-400',
+                    cardboard: 'bg-amber-400', metal: 'bg-slate-400',
+                  };
+                  return (
+                    <button
+                      key={type}
+                      onClick={() => handleUpdateClassification(selectedReport.id, type)}
+                      className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
+                        selectedReport.waste_type === type 
+                          ? 'border-violet-500 bg-violet-50/40 text-violet-700 font-bold' 
+                          : 'border-gray-100 hover:border-gray-200 text-gray-600'
+                      }`}
+                    >
+                      <div className={`w-5 h-5 rounded-md ${colors[type]}`} />
+                      <span className="text-xs font-semibold capitalize tracking-tight">{type}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                <span className="text-[11px] text-gray-400 font-medium flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Created: {formatDate(selectedReport.created_at)}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleDeleteReport(selectedReport.id)}
+                    className="px-3 py-1.5 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete Record
+                  </button>
+                  <button 
+                    onClick={() => setSelectedReport(null)} 
+                    className="px-4 py-1.5 bg-gray-50 text-gray-600 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-100 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
             </div>
-          ) : (
-            <section className="bg-white border border-gray-100 rounded-3xl p-16 text-center shadow-sm">
-              <h3 className="text-gray-900 font-bold text-lg mb-1">Dashboard section empty</h3>
-              <p className="text-gray-400 font-medium text-sm">No recorded waste reports match this unique matrix criteria setup.</p>
-            </section>
-          )}
-
-        </main>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

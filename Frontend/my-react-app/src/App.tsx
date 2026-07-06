@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import AuthScreen from "./components/AuthScreen";
-import AdminDashboard from "./components/AdminDashboard";
+// Added curly braces to match the named export from your AdminDashboard file
+import { AdminDashboard } from "./components/AdminDashboard";
 
 function App() {
   return (
