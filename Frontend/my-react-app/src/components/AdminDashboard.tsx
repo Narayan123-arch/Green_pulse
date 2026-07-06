@@ -116,7 +116,7 @@ export default function AdminDashboard() {
               <Shield className="w-5 h-5" strokeWidth={2.5} />
             </div>
             <div className="flex flex-col">
-              <h1 className="text-base font-bold text-gray-900 leading-tight">Green Pulse</h1>
+              <h1 className="text-base font-bold text-gray-900 leading-tight">Safa-City</h1>
               <span className="text-[11px] text-emerald-600 font-bold tracking-wider uppercase">Admin Hub</span>
             </div>
           </div>
