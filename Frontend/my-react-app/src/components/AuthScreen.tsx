@@ -9,13 +9,13 @@ export default function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
-  
+
   // Password Recovery States
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
-  
+
   // Google Login States
   const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [customGoogleEmail, setCustomGoogleEmail] = useState('');
@@ -251,13 +251,13 @@ export default function AuthScreen() {
 
   return (
     <div className="min-h-screen w-full bg-[#EBFBF5] flex flex-col items-center justify-center p-4 font-sans antialiased text-gray-800">
-      
+
       <div className="flex flex-col items-center mb-6 text-center">
         <div className="w-14 h-14 bg-[#059669] rounded-2xl flex items-center justify-center shadow-md mb-4 text-white">
           <Recycle className="w-8 h-8" strokeWidth={2.5} />
         </div>
         <h1 className="text-3xl font-extrabold text-[#0D2434] tracking-tight mb-1">
-          Green Pulse
+          SafaCity
         </h1>
         <p className="text-[#475569] text-base font-medium">
           Connecting citizens to cleaner cities
@@ -265,29 +265,27 @@ export default function AuthScreen() {
       </div>
 
       <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_10px_30px_rgba(0,0,0,0.04)] p-8 border border-gray-100/50">
-        
+
         {/* Tab Switcher - only show for Sign In & Sign Up */}
         {(activeTab === 'signin' || activeTab === 'signup') && (
           <div className="grid grid-cols-2 p-1.5 bg-[#F1F5F9] rounded-xl mb-6">
             <button
               type="button"
               onClick={() => { setActiveTab('signin'); setError(''); setSuccess(''); }}
-              className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${
-                activeTab === 'signin'
+              className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${activeTab === 'signin'
                   ? 'bg-white text-[#059669] shadow-sm'
                   : 'text-gray-500 hover:text-gray-800'
-              }`}
+                }`}
             >
               Sign In
             </button>
             <button
               type="button"
               onClick={() => { setActiveTab('signup'); setError(''); setSuccess(''); }}
-              className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${
-                activeTab === 'signup'
+              className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${activeTab === 'signup'
                   ? 'bg-white text-[#059669] shadow-sm'
                   : 'text-gray-500 hover:text-gray-800'
-              }`}
+                }`}
             >
               Sign Up
             </button>
@@ -641,7 +639,7 @@ export default function AuthScreen() {
                 &times;
               </button>
             </div>
-            
+
             <p className="text-xs text-gray-500 mb-4">
               Choose an account to continue to <strong>Green Pulse</strong>
             </p>
@@ -701,7 +699,7 @@ export default function AuthScreen() {
                 </div>
               </div>
             </div>
-            
+
             <p className="text-[10px] text-gray-400 text-center mt-4">
               To lay down credentials, your email and basic details are synced. Green Pulse respects your privacy.
             </p>
