@@ -31,15 +31,17 @@ interface WasteReport {
 
 type ReviewFilter = 'needs_review' | 'manually_reviewed' | 'all';
 
-export function AdminDashboard() {
-  // Cleared out initial logs as requested to reflect the clean state
+interface AdminDashboardProps {
+  onSignOut?: () => void;
+}
+
+export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
   const [reports, setReports] = useState<WasteReport[]>([]);
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('needs_review');
   const [selectedReport, setSelectedReport] = useState<WasteReport | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Dynamic filter combination (Status Filter + Search Query)
   const filteredReports = reports.filter((report) => {
     const matchesFilter =
       reviewFilter === 'all' ||
@@ -54,7 +56,6 @@ export function AdminDashboard() {
     return matchesFilter && matchesSearch;
   });
 
-  // Simulated pull-to-refresh/re-sync action handler
   const handleRefresh = () => {
     setIsRefreshing(true);
     setTimeout(() => {
@@ -122,8 +123,12 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-50 transition-all">
-          <LogOut className="w-4 h-4 text-gray-400" />
+        {/* Dynamic Sign-Out Button with blue hover design */}
+        <button 
+          onClick={onSignOut}
+          className="group flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold text-gray-600 hover:text-blue-600 hover:bg-blue-50/70 border border-transparent hover:border-blue-100/80 transition-all duration-200 active:scale-95"
+        >
+          <LogOut className="w-4 h-4 text-gray-400 group-hover:text-blue-500 transition-colors" />
           Sign Out
         </button>
       </header>
@@ -133,8 +138,6 @@ export function AdminDashboard() {
         
         {/* Metric Cards Matrix */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          
-          {/* Needs Review Card */}
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
             <div>
               <h3 className="text-3xl font-bold tracking-tight text-gray-900">{needsReviewCount}</h3>
@@ -145,7 +148,6 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* Reviewed Card */}
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
             <div>
               <h3 className="text-3xl font-bold tracking-tight text-gray-900">{reviewedCount}</h3>
@@ -156,7 +158,6 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* Total Logs Card */}
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
             <div>
               <h3 className="text-3xl font-bold tracking-tight text-gray-900">{totalCount}</h3>
@@ -167,7 +168,6 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* Avg Confidence Card */}
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
             <div>
               <h3 className="text-3xl font-bold tracking-tight text-gray-900">{avgConfidence}%</h3>
@@ -179,7 +179,7 @@ export function AdminDashboard() {
           </div>
         </section>
 
-        {/* Unified Controls Panel (Filters + Search + Refresh) */}
+        {/* Unified Controls Panel */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-gray-100 p-3 rounded-2xl shadow-sm">
           <div className="flex items-center gap-3 px-1">
             <Filter className="w-4 h-4 text-gray-400 shrink-0" />
@@ -203,7 +203,6 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* Action Group: Search and Refresh aligned neatly together */}
           <div className="flex items-center gap-2 w-full md:w-auto">
             <div className="relative flex-1 md:w-72">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -235,7 +234,7 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        {/* Display Container (Grid or Empty State) */}
+        {/* Display Container */}
         {filteredReports.length === 0 ? (
           <div className="bg-white border border-gray-100 rounded-3xl py-20 px-6 text-center shadow-sm flex flex-col items-center justify-center min-h-[280px]">
             <div className="w-16 h-16 bg-[#DCFCE7] rounded-2xl flex items-center justify-center mb-4 text-[#22C55E]">
@@ -339,7 +338,6 @@ export function AdminDashboard() {
                 </div>
               )}
 
-              {/* Classification Selector Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-6">
                 {(['paper', 'plastic', 'biodegradable', 'cardboard', 'metal'] as const).map((type) => {
                   const colors: Record<string, string> = {
