@@ -21,7 +21,7 @@ export default function AuthScreen() {
 
     try {
       if (activeTab === 'signup') {
-        // Validate password confirmation match
+
         if (password !== password2) {
           setError("Passwords do not match");
           setLoading(false);
@@ -50,7 +50,7 @@ export default function AuthScreen() {
           setPassword('');
           setPassword2('');
         } else {
-          // Parse field error objects or generic strings
+
           if (typeof data === 'object') {
             const errorMsg = Object.entries(data)
               .map(([key, val]) => `${key}: ${Array.isArray(val) ? val.join(', ') : val}`)
@@ -61,7 +61,7 @@ export default function AuthScreen() {
           }
         }
       } else {
-        // Sign In Flow (JWT login)
+
         const response = await fetch('http://localhost:8000/api/login/', {
           method: 'POST',
           headers: {
@@ -81,11 +81,11 @@ export default function AuthScreen() {
           return;
         }
 
-        // Save JWT tokens in localStorage
+
         localStorage.setItem('accessToken', tokenData.access);
         localStorage.setItem('refreshToken', tokenData.refresh);
 
-        // Fetch User Profile to get Role information
+
         const profileResponse = await fetch('http://localhost:8000/api/profile/', {
           method: 'GET',
           headers: {
@@ -104,7 +104,7 @@ export default function AuthScreen() {
         localStorage.setItem('userRole', profileData.role);
         localStorage.setItem('username', profileData.username);
 
-        // Route user depending on role
+
         if (profileData.role === 'admin') {
           navigate('/admin');
         } else {
@@ -121,8 +121,8 @@ export default function AuthScreen() {
 
   return (
     <div className="min-h-screen w-full bg-[#EBFBF5] flex flex-col items-center justify-center p-4 font-sans antialiased text-gray-800">
-      
-      {/* Header / Logo Section */}
+
+
       <div className="flex flex-col items-center mb-6 text-center">
         <div className="w-14 h-14 bg-[#059669] rounded-2xl flex items-center justify-center shadow-md mb-4 text-white">
           <Recycle className="w-8 h-8" strokeWidth={2.5} />
@@ -135,36 +135,34 @@ export default function AuthScreen() {
         </p>
       </div>
 
-      {/* Main Auth Card */}
+
       <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_10px_30px_rgba(0,0,0,0.04)] p-8 border border-gray-100/50">
-        
-        {/* Toggle Segmented Control */}
+
+
         <div className="grid grid-cols-2 p-1.5 bg-[#F1F5F9] rounded-xl mb-6">
           <button
             type="button"
             onClick={() => { setActiveTab('signin'); setError(''); setSuccess(''); }}
-            className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${
-              activeTab === 'signin'
+            className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${activeTab === 'signin'
                 ? 'bg-white text-[#059669] shadow-sm'
                 : 'text-gray-500 hover:text-gray-800'
-            }`}
+              }`}
           >
             Sign In
           </button>
           <button
             type="button"
             onClick={() => { setActiveTab('signup'); setError(''); setSuccess(''); }}
-            className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${
-              activeTab === 'signup'
+            className={`py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${activeTab === 'signup'
                 ? 'bg-white text-[#059669] shadow-sm'
                 : 'text-gray-500 hover:text-gray-800'
-            }`}
+              }`}
           >
             Sign Up
           </button>
         </div>
 
-        {/* Success & Error Messages */}
+
         {error && (
           <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
             {error}
@@ -176,10 +174,9 @@ export default function AuthScreen() {
           </div>
         )}
 
-        {/* Credentials Form */}
+
         <form onSubmit={handleSubmit} className="space-y-4">
-          
-          {/* Username Field */}
+
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="username">
               Username
@@ -200,7 +197,7 @@ export default function AuthScreen() {
             </div>
           </div>
 
-          {/* Email Field (Signup only) */}
+
           {activeTab === 'signup' && (
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="email">
@@ -223,7 +220,7 @@ export default function AuthScreen() {
             </div>
           )}
 
-          {/* Password Field */}
+
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="password">
               Password
@@ -244,7 +241,7 @@ export default function AuthScreen() {
             </div>
           </div>
 
-          {/* Confirm Password Field (Signup only) */}
+
           {activeTab === 'signup' && (
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="password-confirm">
@@ -267,7 +264,7 @@ export default function AuthScreen() {
             </div>
           )}
 
-          {/* Submit Button */}
+
           <button
             type="submit"
             disabled={loading}
@@ -284,11 +281,11 @@ export default function AuthScreen() {
           </button>
         </form>
 
-        {/* Divider line */}
+
         <div className="relative my-6 border-t border-gray-100"></div>
       </div>
 
-      {/* Helper Footer Information */}
+
       <div className="w-full max-w-md mt-4">
         <div className="bg-white/60 backdrop-blur-sm rounded-xl py-2.5 px-4 border border-white/40 text-center">
           <p className="text-xs font-medium text-slate-600">
