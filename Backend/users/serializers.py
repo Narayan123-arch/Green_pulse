@@ -1,4 +1,6 @@
+# pyrefly: ignore [missing-import]
 from rest_framework import serializers
+# pyrefly: ignore [missing-import]
 from django.contrib.auth import get_user_model
 
 User = get_user_model()

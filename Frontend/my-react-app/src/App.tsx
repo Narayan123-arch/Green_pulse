@@ -9,7 +9,7 @@ function App() {
         <Routes>
           {/* Route for the Login / Sign In page */}
           <Route path="/" element={<AuthScreen />} />
-          
+
           {/* Route for the Admin Panel Dashboard page */}
           <Route path="/admin" element={<AdminDashboard />} />
 

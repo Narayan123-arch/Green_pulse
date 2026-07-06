@@ -12,7 +12,6 @@ import {
   Bell,
   Search,
   ArrowUpRight,
-  Clock,
   Leaf,
   Flame,
   Package,
