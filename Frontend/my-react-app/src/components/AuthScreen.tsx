@@ -9,6 +9,7 @@ export default function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
 
   // Password Recovery States
   const [recoveryEmail, setRecoveryEmail] = useState('');
@@ -349,24 +350,9 @@ export default function AuthScreen() {
             )}
 
             <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-sm font-semibold text-gray-700" htmlFor="password">
-                  Password
-                </label>
-                {activeTab === 'signin' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('forgot_request');
-                      setError('');
-                      setSuccess('');
-                    }}
-                    className="text-xs font-semibold text-[#059669] hover:text-[#047857] transition-colors"
-                  >
-                    Forgot Password?
-                  </button>
-                )}
-              </div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1" htmlFor="password">
+                Password
+              </label>
               <div className="relative">
                 <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-gray-400">
                   <Lock className="w-5 h-5" />
@@ -381,6 +367,33 @@ export default function AuthScreen() {
                   className="w-full pl-11 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669] text-gray-900 placeholder-gray-400 transition-colors text-sm"
                 />
               </div>
+
+              {activeTab === 'signin' && (
+                <div className="flex items-center justify-between mt-4 px-0.5">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="w-4 h-4 accent-[#059669] rounded border-gray-300 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                    />
+                    <span className="text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors">
+                      Remember Me
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('forgot_request');
+                      setError('');
+                      setSuccess('');
+                    }}
+                    className="text-sm font-semibold text-[#059669] hover:text-blue-600 hover:underline transition-all"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+              )}
             </div>
 
             {activeTab === 'signup' && (
@@ -408,7 +421,7 @@ export default function AuthScreen() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-[#059669] disabled:opacity-50 text-white font-bold rounded-xl hover:bg-[#047857] transition-all shadow-[0_4px_12px_rgba(5,150,105,0.2)] hover:shadow-[0_6px_16px_rgba(5,150,105,0.3)] active:scale-[0.99] flex items-center justify-center gap-2"
+              className="w-full py-3 mt-2 bg-[#059669] disabled:opacity-50 text-white font-bold rounded-xl hover:bg-[#047857] transition-all shadow-[0_4px_12px_rgba(5,150,105,0.2)] hover:shadow-[0_6px_16px_rgba(5,150,105,0.3)] active:scale-[0.99] flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
