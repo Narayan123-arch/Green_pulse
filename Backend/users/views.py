@@ -87,7 +87,7 @@ def forgot_password_view(request):
 
     # Always return 200 even if email not found (security: don't reveal account existence)
     try:
-        user = User.objects.get(email=email)
+        user = User.objects.get(email__iexact=email)
     except User.DoesNotExist:
         return Response(
             {"message": "If this email is registered, an OTP has been sent."},
@@ -104,7 +104,7 @@ def forgot_password_view(request):
         f"Your OTP for password reset is: {otp_record.otp}\n\n"
         f"This code expires in 10 minutes.\n\n"
         f"If you did not request this, please ignore this email.\n\n"
-        f"— The Green Pulse Team"
+        f"— The SafaCIty Team"
     )
     html_content = f"""
     <!DOCTYPE html>
@@ -246,7 +246,7 @@ def reset_password_view(request):
         )
 
     try:
-        user = User.objects.get(email=email)
+        user = User.objects.get(email__iexact=email)
     except User.DoesNotExist:
         return Response(
             {"error": "User not found."},
