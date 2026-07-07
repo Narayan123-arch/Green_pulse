@@ -6,6 +6,7 @@ from rest_framework import status
 import requests
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .serializers import RegisterSerializer, UserProfileSerializer
@@ -46,143 +47,234 @@ def profile_view(request):
 def google_login_view(request):
     id_token = request.data.get('id_token')
     if not id_token:
-        return Response({"detail": "id_token is required"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"error": "id_token is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-    email = None
-    name = ""
-    
-    # 1. Check if mock token (development mode)
-    if id_token.startswith("mock_id_token_"):
-        email = id_token.replace("mock_id_token_", "")
-        name = email.split('@')[0]
-    else:
-        # Verify via Google TokenInfo API
-        try:
-            google_response = requests.get(
-                f"https://oauth2.googleapis.com/tokeninfo?id_token={id_token}",
-                timeout=10
-            )
-            if google_response.status_code != 200:
-                return Response({"detail": "Invalid Google Token"}, status=status.HTTP_400_BAD_REQUEST)
-            
-            payload = google_response.json()
-            if not payload.get('email_verified'):
-                return Response({"detail": "Google account email is not verified"}, status=status.HTTP_400_BAD_REQUEST)
-            
-            email = payload.get('email')
-            name = payload.get('name', email.split('@')[0])
-        except Exception as e:
-            return Response({"detail": f"Failed to verify Google token: {str(e)}"}, status=status.HTTP_400_BAD_REQUEST)
+    resp = requests.get(f"https://oauth2.googleapis.com/tokeninfo?id_token={id_token}")
+    if resp.status_code != 200:
+        return Response({"error": "Invalid Google token"}, status=status.HTTP_400_BAD_REQUEST)
 
-    if not email:
-        return Response({"detail": "Could not retrieve email from token"}, status=status.HTTP_400_BAD_REQUEST)
+    data = resp.json()
+    if not data.get('email_verified'):
+        return Response({"error": "Email is not verified with Google"}, status=status.HTTP_400_BAD_REQUEST)
 
-    # 2. Get or create user
-    try:
-        user = User.objects.get(email=email)
-    except User.DoesNotExist:
-        # Create a new user as citizen
-        username = email.split('@')[0]
-        base_username = username
-        counter = 1
-        while User.objects.filter(username=username).exists():
-            username = f"{base_username}_{counter}"
-            counter += 1
-        
-        from django.utils.crypto import get_random_string
-        user = User.objects.create_user(
-            username=username,
-            email=email,
-            password=get_random_string(32),
-            role="citizen"
-        )
+    email = data.get('email')
+    name = data.get('name', '')
 
-    # 3. Generate tokens
+    user, created = User.objects.get_or_create(
+        email=email,
+        defaults={'username': email.split('@')[0], 'role': 'citizen'}
+    )
+
     tokens = get_tokens_for_user(user)
     return Response({
-        "access": tokens["access"],
-        "refresh": tokens["refresh"],
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "role": user.role,
-            "points": user.points,
-            "badge": user.badge
-        }
+        "message": "Login successful",
+        "tokens": tokens,
+        "user": {"email": user.email, "username": user.username, "role": user.role},
     }, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def forgot_password_view(request):
-    email = request.data.get('email')
-    if not email:
-        return Response({"detail": "Email is required"}, status=status.HTTP_400_BAD_REQUEST)
+    """Step 1 – Request an OTP to be sent to the registered email."""
+    email = request.data.get('email', '').strip()
 
+    if not email:
+        return Response(
+            {"error": "Email is required."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Always return 200 even if email not found (security: don't reveal account existence)
     try:
         user = User.objects.get(email=email)
     except User.DoesNotExist:
-        return Response({"detail": "No user registered with this email address."}, status=status.HTTP_404_NOT_FOUND)
-
-    # Generate OTP
-    otp_obj = PasswordResetOTP.generate_otp(user)
-
-    # Send email
-    subject = "Green Pulse - Password Reset Verification Code"
-    message = f"Hello {user.username},\n\nYour 6-digit verification code is: {otp_obj.otp}\n\nThis code is valid for 10 minutes. If you did not request a password reset, please ignore this email."
-    
-    try:
-        send_mail(
-            subject,
-            message,
-            None,
-            [email],
-            fail_silently=False
+        return Response(
+            {"message": "If this email is registered, an OTP has been sent."},
+            status=status.HTTP_200_OK
         )
-        return Response({"message": "Verification code has been sent to your email."}, status=status.HTTP_200_OK)
+
+    # Generate a fresh 6-digit OTP (invalidates any previous ones)
+    otp_record = PasswordResetOTP.generate_otp(user)
+
+    # --- Build a styled HTML email ---
+    subject = "🔐 Your Green Pulse Password Reset OTP"
+    plain_text = (
+        f"Hi {user.username},\n\n"
+        f"Your OTP for password reset is: {otp_record.otp}\n\n"
+        f"This code expires in 10 minutes.\n\n"
+        f"If you did not request this, please ignore this email.\n\n"
+        f"— The Green Pulse Team"
+    )
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    </head>
+    <body style="margin:0;padding:0;background-color:#0f1a0f;font-family:'Segoe UI',Arial,sans-serif;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0f1a0f;padding:40px 0;">
+        <tr>
+          <td align="center">
+            <table width="560" cellpadding="0" cellspacing="0"
+                   style="background:linear-gradient(145deg,#1a2e1a,#0d2010);border-radius:16px;
+                          border:1px solid #2d5a27;overflow:hidden;">
+
+              <!-- Header -->
+              <tr>
+                <td style="background:linear-gradient(135deg,#22c55e,#16a34a);
+                           padding:32px 40px;text-align:center;">
+                  <h1 style="margin:0;color:#ffffff;font-size:28px;font-weight:800;
+                             letter-spacing:-0.5px;">🌿 Green Pulse</h1>
+                  <p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:14px;">
+                    Smart Waste Management System
+                  </p>
+                </td>
+              </tr>
+
+              <!-- Body -->
+              <tr>
+                <td style="padding:40px;">
+                  <h2 style="margin:0 0 12px;color:#86efac;font-size:20px;font-weight:700;">
+                    Password Reset Request
+                  </h2>
+                  <p style="margin:0 0 24px;color:#a7c4a0;font-size:15px;line-height:1.6;">
+                    Hi <strong style="color:#d1fae5;">{user.username}</strong>,<br>
+                    We received a request to reset your Green Pulse account password.
+                    Use the OTP below to complete the process.
+                  </p>
+
+                  <!-- OTP Box -->
+                  <div style="background:rgba(34,197,94,0.08);border:2px solid #22c55e;
+                              border-radius:12px;padding:28px;text-align:center;margin:24px 0;">
+                    <p style="margin:0 0 8px;color:#86efac;font-size:13px;
+                               text-transform:uppercase;letter-spacing:2px;font-weight:600;">
+                      Your One-Time Password
+                    </p>
+                    <div style="font-size:48px;font-weight:900;letter-spacing:12px;
+                                color:#22c55e;font-family:'Courier New',monospace;
+                                text-shadow:0 0 20px rgba(34,197,94,0.5);">
+                      {otp_record.otp}
+                    </div>
+                    <p style="margin:12px 0 0;color:#6b9e6b;font-size:13px;">
+                      ⏱️ Expires in <strong style="color:#fbbf24;">10 minutes</strong>
+                    </p>
+                  </div>
+
+                  <p style="margin:0 0 16px;color:#a7c4a0;font-size:14px;line-height:1.6;">
+                    Enter this code on the password reset page along with your new password.
+                  </p>
+
+                  <!-- Warning box -->
+                  <div style="background:rgba(251,191,36,0.08);border-left:4px solid #fbbf24;
+                              border-radius:4px;padding:14px 18px;margin-top:24px;">
+                    <p style="margin:0;color:#fde68a;font-size:13px;line-height:1.5;">
+                      ⚠️ If you did not request a password reset, please ignore this email.
+                      Your account remains secure.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- Footer -->
+              <tr>
+                <td style="background:rgba(0,0,0,0.3);padding:20px 40px;text-align:center;
+                           border-top:1px solid #2d5a27;">
+                  <p style="margin:0;color:#4a7a4a;font-size:12px;">
+                    © 2025 Green Pulse · Smart Waste Management
+                  </p>
+                  <p style="margin:6px 0 0;color:#3a6a3a;font-size:11px;">
+                    This is an automated message — please do not reply.
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+    """
+
+    try:
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=plain_text,
+            to=[email],
+        )
+        msg.attach_alternative(html_content, "text/html")
+        msg.send(fail_silently=False)
     except Exception as e:
-        # Fallback to printing in console
-        print(f"\n========================================\n[EMAIL FALLBACK] Failed to send email: {e}")
-        print(f"OTP code for {email}: {otp_obj.otp}")
-        print("========================================\n")
-        return Response({
-            "message": "Verification code generated. Check server console (development mode) as email dispatch was skipped.",
-            "otp_printed_in_console": True
-        }, status=status.HTTP_200_OK)
+        return Response(
+            {"error": f"Failed to send email: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+    return Response(
+        {"message": "If this email is registered, an OTP has been sent."},
+        status=status.HTTP_200_OK
+    )
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def reset_password_view(request):
-    email = request.data.get('email')
-    otp = request.data.get('otp')
-    new_password = request.data.get('new_password')
-    new_password_confirm = request.data.get('new_password_confirm')
+    """Step 2 – Verify OTP and set a new password."""
+    email = request.data.get('email', '').strip()
+    otp = request.data.get('otp', '').strip()
+    new_password = request.data.get('new_password', '')
+    new_password_confirm = request.data.get('new_password_confirm', '')
 
     if not all([email, otp, new_password, new_password_confirm]):
-        return Response({"detail": "All fields are required (email, otp, new_password, new_password_confirm)."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"error": "All fields are required (email, otp, new_password, new_password_confirm)."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
     if new_password != new_password_confirm:
-        return Response({"detail": "Passwords do not match."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"error": "Passwords do not match."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if len(new_password) < 6:
+        return Response(
+            {"error": "Password must be at least 6 characters."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
     try:
         user = User.objects.get(email=email)
     except User.DoesNotExist:
-        return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"error": "User not found."},
+            status=status.HTTP_404_NOT_FOUND
+        )
 
     # Validate OTP
-    otp_record = PasswordResetOTP.objects.filter(user=user, otp=otp, is_used=False).order_by('-created_at').first()
-    
-    if not otp_record or not otp_record.is_valid():
-        return Response({"detail": "Invalid or expired verification code."}, status=status.HTTP_400_BAD_REQUEST)
+    otp_record = (
+        PasswordResetOTP.objects
+        .filter(user=user, otp=otp, is_used=False)
+        .order_by('-created_at')
+        .first()
+    )
 
-    # Set new password
+    if not otp_record or not otp_record.is_valid():
+        return Response(
+            {"error": "Invalid or expired OTP. Please request a new one."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Set new password and mark OTP as used
     user.set_password(new_password)
     user.save()
 
-    # Mark OTP as used
     otp_record.is_used = True
     otp_record.save()
 
-    return Response({"message": "Password has been reset successfully. You can now sign in with your new password."}, status=status.HTTP_200_OK)
+    return Response(
+        {"message": "Password has been reset successfully. You can now sign in with your new password."},
+        status=status.HTTP_200_OK
+    )

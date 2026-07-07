@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Recycle, User, Loader2 } from 'lucide-react';
+import { Mail, Lock, Recycle, User, Loader2, RefreshCw, Clock } from 'lucide-react';
 
 export default function AuthScreen() {
   const navigate = useNavigate();
@@ -17,6 +17,9 @@ export default function AuthScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
 
+  // OTP Countdown Timer (10 min = 600 seconds)
+  const [otpCountdown, setOtpCountdown] = useState(0);
+
   // Google Login States
   const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [customGoogleEmail, setCustomGoogleEmail] = useState('');
@@ -24,6 +27,24 @@ export default function AuthScreen() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (otpCountdown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCountdown((prev) => {
+        if (prev <= 1) { clearInterval(timer); return 0; }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCountdown]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60).toString().padStart(2, '0');
+    const s = (secs % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,8 +152,8 @@ export default function AuthScreen() {
     }
   };
 
-  const handleRequestOTP = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestOTP = useCallback(async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setError('');
     setSuccess('');
     setLoading(true);
@@ -140,19 +161,18 @@ export default function AuthScreen() {
     try {
       const response = await fetch('http://localhost:8000/api/forgot-password/', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: recoveryEmail })
       });
 
       const data = await response.json();
 
       if (response.ok) {
-        setSuccess(data.message || "OTP code sent successfully!");
+        setSuccess("✅ OTP sent! Check your email inbox (including spam).");
         setActiveTab('forgot_reset');
+        setOtpCountdown(600); // start 10-minute countdown
       } else {
-        setError(data.detail || "Failed to send reset code.");
+        setError(data.error || data.detail || "Failed to send reset code.");
       }
     } catch (err) {
       console.error(err);
@@ -160,7 +180,7 @@ export default function AuthScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [recoveryEmail]);
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,14 +192,17 @@ export default function AuthScreen() {
       return;
     }
 
+    if (newPassword.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await fetch('http://localhost:8000/api/reset-password/', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: recoveryEmail,
           otp,
@@ -196,8 +219,9 @@ export default function AuthScreen() {
         setOtp('');
         setNewPassword('');
         setNewPasswordConfirm('');
+        setOtpCountdown(0);
       } else {
-        setError(data.detail || "Failed to reset password.");
+        setError(data.error || data.detail || "Failed to reset password.");
       }
     } catch (err) {
       console.error(err);
@@ -216,24 +240,21 @@ export default function AuthScreen() {
     try {
       const response = await fetch('http://localhost:8000/api/google/', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          id_token: `mock_id_token_${googleEmail}`
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: `mock_id_token_${googleEmail}` })
       });
 
       const tokenData = await response.json();
 
       if (!response.ok) {
-        setError(tokenData.detail || "Google Sign-In failed");
+        setError(tokenData.error || tokenData.detail || "Google Sign-In failed");
         setLoading(false);
         return;
       }
 
-      localStorage.setItem('accessToken', tokenData.access);
-      localStorage.setItem('refreshToken', tokenData.refresh);
+      // Backend returns { tokens: { access, refresh }, user: { role, username, email } }
+      localStorage.setItem('accessToken', tokenData.tokens.access);
+      localStorage.setItem('refreshToken', tokenData.tokens.refresh);
       localStorage.setItem('userRole', tokenData.user.role);
       localStorage.setItem('username', tokenData.user.username);
 
@@ -497,11 +518,27 @@ export default function AuthScreen() {
         {/* 3. Reset Password Form */}
         {activeTab === 'forgot_reset' && (
           <form onSubmit={handleResetPassword} className="space-y-4">
-            <div className="text-center mb-4">
+            <div className="text-center mb-2">
               <h2 className="text-lg font-bold text-[#0D2434]">Enter OTP & Reset</h2>
               <p className="text-xs text-gray-500 mt-1">
-                A 6-digit code has been generated for <strong>{recoveryEmail}</strong>.
+                A 6-digit code was sent to <strong className="text-[#059669]">{recoveryEmail}</strong>.
+                Check your inbox (and spam folder).
               </p>
+            </div>
+
+            {/* OTP Countdown Timer */}
+            <div className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold ${
+              otpCountdown > 60
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : otpCountdown > 0
+                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                : 'bg-red-50 text-red-600 border border-red-200'
+            }`}>
+              <Clock className="w-3.5 h-3.5" />
+              {otpCountdown > 0
+                ? <span>OTP expires in <strong>{formatCountdown(otpCountdown)}</strong></span>
+                : <span>OTP expired — please request a new one</span>
+              }
             </div>
 
             <div>
@@ -511,12 +548,13 @@ export default function AuthScreen() {
               <input
                 id="otp-code"
                 type="text"
+                inputMode="numeric"
                 maxLength={6}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value)}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                 placeholder="123456"
                 required
-                className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669] text-gray-900 placeholder-gray-400 tracking-widest text-center text-lg font-bold transition-colors"
+                className="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669] text-gray-900 placeholder-gray-400 tracking-[0.5em] text-center text-xl font-bold transition-colors"
               />
             </div>
 
@@ -533,8 +571,9 @@ export default function AuthScreen() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new password"
+                  placeholder="At least 6 characters"
                   required
+                  minLength={6}
                   className="w-full pl-11 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#059669]/20 focus:border-[#059669] text-gray-900 placeholder-gray-400 transition-colors text-sm"
                 />
               </div>
@@ -562,7 +601,7 @@ export default function AuthScreen() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || otpCountdown === 0}
               className="w-full py-3 bg-[#059669] disabled:opacity-50 text-white font-bold rounded-xl hover:bg-[#047857] transition-all shadow-[0_4px_12px_rgba(5,150,105,0.2)] active:scale-[0.99] flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -575,16 +614,28 @@ export default function AuthScreen() {
               )}
             </button>
 
+            {/* Resend OTP */}
+            <button
+              type="button"
+              disabled={loading || otpCountdown > 540} // allow resend after 1 min
+              onClick={() => handleRequestOTP()}
+              className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-[#059669] hover:text-[#047857] disabled:opacity-40 disabled:cursor-not-allowed transition-colors mt-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {otpCountdown > 540 ? `Resend available in ${formatCountdown(otpCountdown - 540)}` : 'Resend OTP'}
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setActiveTab('forgot_request');
                 setError('');
                 setSuccess('');
+                setOtpCountdown(0);
               }}
-              className="w-full text-center text-xs font-semibold text-[#059669] hover:text-[#047857] transition-colors mt-2"
+              className="w-full text-center text-xs font-semibold text-gray-400 hover:text-gray-600 transition-colors"
             >
-              Back to Request OTP
+              ← Back to enter email
             </button>
           </form>
         )}

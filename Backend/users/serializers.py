@@ -75,3 +75,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "id", "role",      # citizen cannot change own role
             "points", "badge"  # only system changes these
         ]
+
+# class ForgotPasswordSerializer(serializers.Serializer):
+#     email=serializers.EmailField
