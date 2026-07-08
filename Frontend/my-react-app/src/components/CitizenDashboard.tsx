@@ -13,10 +13,12 @@ interface CitizenDashboardProps {
 
 export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
   const [activeTab, setActiveTab] = useState<'report' | 'my-reports'>('report');
+  const [locationDetails, setLocationDetails] = useState('');
 
   const handleSubmitReport = (e: React.FormEvent) => {
     e.preventDefault();
-    alert('Report submitted successfully!');
+    alert(`Report submitted successfully!\nNotes: ${locationDetails || 'None'}`);
+    setLocationDetails('');
   };
 
   return (
@@ -75,7 +77,7 @@ export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
               Report Waste
             </h2>
 
-            <form onSubmit={handleSubmitReport} className="space-y-6">
+            <form onSubmit={handleSubmitReport} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Capture Box Trigger */}
                 <button
@@ -100,6 +102,21 @@ export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
                   </div>
                   <span className="text-xs font-bold tracking-tight text-gray-700">Upload Photo</span>
                 </button>
+              </div>
+
+              {/* Location Text Input Section */}
+              <div className="space-y-1.5">
+                <label htmlFor="location-details" className="text-xs font-bold text-gray-700 tracking-tight block">
+                  Location Details (Optional)
+                </label>
+                <input
+                  id="location-details"
+                  type="text"
+                  value={locationDetails}
+                  onChange={(e) => setLocationDetails(e.target.value)}
+                  placeholder="e.g., Behind the public park bench, near the blue dumpster..."
+                  className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981]/20 focus:border-[#10B981] font-medium text-gray-800 placeholder:text-gray-400 transition-all"
+                />
               </div>
 
               {/* Submission Action Button */}
