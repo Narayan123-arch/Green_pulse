@@ -1,0 +1,9 @@
+Django>=5.2,<6.1
+djangorestframework>=3.15.0
+djangorestframework-simplejwt>=5.4.0
+django-cors-headers>=4.4.0
+cloudinary>=1.40.0
+django-cloudinary-storage>=0.3.0
+dotenv
+psycopg2-binary>=2.9.0
+psycopg2
