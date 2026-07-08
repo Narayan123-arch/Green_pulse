@@ -98,7 +98,7 @@ def forgot_password_view(request):
     otp_record = PasswordResetOTP.generate_otp(user)
 
     # --- Build a styled HTML email ---
-    subject = "🔐 Your Green Pulse Password Reset OTP"
+    subject = "🔐 Your SafaCity Password Reset OTP"
     plain_text = (
         f"Hi {user.username},\n\n"
         f"Your OTP for password reset is: {otp_record.otp}\n\n"
