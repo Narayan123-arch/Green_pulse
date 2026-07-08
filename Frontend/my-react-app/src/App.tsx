@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import AuthScreen from "./components/AuthScreen";
+import LandingPage from "./components/LandingPage";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { CitizenDashboard } from "./components/CitizenDashboard";
 
@@ -24,16 +25,19 @@ function App() {
     <Router>
       <div className="App">
         <Routes>
-          {/* Route for the Login / Sign In page */}
-          <Route path="/" element={<AuthScreen />} />
+          {/* Landing Page - app entry point */}
+          <Route path="/" element={<LandingPage />} />
+
+          {/* Auth Screen - sign in / sign up / forgot password */}
+          <Route path="/auth" element={<AuthScreen />} />
 
           {/* Route for the Admin Panel Dashboard page */}
           <Route path="/admin" element={<AdminDashboardWrapper />} />
 
           {/* Route for the Citizen Reporting Dashboard page */}
-          <Route path="/citizen" element={<CitizenDashboardWrapper />} />
+          <Route path="/dashboard" element={<CitizenDashboardWrapper />} />
 
-          {/* Fallback: Redirect any unknown URLs back to the login page */}
+          {/* Fallback: Redirect any unknown URLs back to landing page */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

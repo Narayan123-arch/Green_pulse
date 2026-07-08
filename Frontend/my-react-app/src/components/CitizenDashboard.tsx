@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { 
-  LogOut, 
-  Camera, 
-  Upload, 
+import {
+  LogOut,
+  Camera,
+  Upload,
   Leaf,
   Sparkles
 } from 'lucide-react';
@@ -23,7 +23,7 @@ export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans antialiased text-gray-900 selection:bg-violet-100">
-      
+
       {/* --- TOP HEADER NAVIGATION --- */}
       <header className="bg-white border-b border-gray-100 px-6 lg:px-16 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm shadow-gray-100/40">
         <div className="flex items-center gap-3.5">
@@ -36,7 +36,7 @@ export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
           </div>
         </div>
 
-        <button 
+        <button
           onClick={onSignOut}
           className="group flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold text-gray-600 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100/50 transition-all duration-200 active:scale-95"
         >
@@ -48,20 +48,18 @@ export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
       {/* --- SUBHEADER TAB CONTROL RIBBON --- */}
       <div className="bg-white border-b border-gray-100 px-6 lg:px-16">
         <div className="max-w-2xl mx-auto flex gap-8">
-          <button 
+          <button
             onClick={() => setActiveTab('report')}
-            className={`py-3 text-sm font-bold tracking-tight relative transition-colors ${
-              activeTab === 'report' ? 'text-[#10B981]' : 'text-gray-400 hover:text-gray-600'
-            }`}
+            className={`py-3 text-sm font-bold tracking-tight relative transition-colors ${activeTab === 'report' ? 'text-[#10B981]' : 'text-gray-400 hover:text-gray-600'
+              }`}
           >
             Report Waste
             {activeTab === 'report' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#10B981] rounded-full" />}
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('my-reports')}
-            className={`py-3 text-sm font-bold tracking-tight relative transition-colors ${
-              activeTab === 'my-reports' ? 'text-[#10B981]' : 'text-gray-400 hover:text-gray-600'
-            }`}
+            className={`py-3 text-sm font-bold tracking-tight relative transition-colors ${activeTab === 'my-reports' ? 'text-[#10B981]' : 'text-gray-400 hover:text-gray-600'
+              }`}
           >
             My Reports
             {activeTab === 'my-reports' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#10B981] rounded-full" />}
@@ -71,7 +69,7 @@ export function CitizenDashboard({ onSignOut }: CitizenDashboardProps) {
 
       {/* --- MAIN PAGE LAYOUT --- */}
       <main className="max-w-2xl mx-auto px-6 py-10 flex flex-col gap-6">
-        
+
         {activeTab === 'report' ? (
           <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm shadow-gray-100/40">
             <h2 className="text-base font-bold text-gray-900 mb-6 flex items-center gap-2 tracking-tight">
