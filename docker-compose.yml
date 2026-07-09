@@ -29,6 +29,21 @@ services:
     depends_on:
       - db
 
+  ai_service:
+    build:
+      context: ./Ai_services
+      dockerfile: Dockerfile
+    container_name: green_pulse_ai
+    restart: always
+    volumes:
+      - ./Ai_services:/app
+    ports:
+      - "8001:8001"
+    env_file:
+      - ./Ai_services/.env
+    depends_on:
+      - backend
+
   frontend:
     build:
       context: ./Frontend/my-react-app
