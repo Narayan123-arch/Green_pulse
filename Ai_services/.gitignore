@@ -1,6 +1,15 @@
+# Python cache
 __pycache__/
 *.pyc
 *.pyo
+
+# Virtual env
 venv/
-.env
-model/best.pt
+env/
+
+# Django
+db.sqlite3
+media/
+
+# OS
+.DS_Store
