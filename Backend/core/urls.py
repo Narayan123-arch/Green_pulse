@@ -15,4 +15,5 @@ urlpatterns = [
     # JWT
     path('api/login/', TokenObtainPairView.as_view()),
     path('api/refresh/', TokenRefreshView.as_view()),
+    path("api/reports/", include("reports.urls")),
 ]
