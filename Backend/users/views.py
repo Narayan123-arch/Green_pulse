@@ -8,8 +8,9 @@ from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.core.mail import EmailMultiAlternatives
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .serializers import RegisterSerializer, UserProfileSerializer
+from .serializers import RegisterSerializer, UserProfileSerializer, EmailOrUsernameTokenObtainPairSerializer
 from .models import PasswordResetOTP
 
 User = get_user_model()
@@ -278,3 +279,11 @@ def reset_password_view(request):
         {"message": "Password has been reset successfully. You can now sign in with your new password."},
         status=status.HTTP_200_OK
     )
+
+
+class EmailOrUsernameTokenObtainPairView(TokenObtainPairView):
+    """
+    Custom TokenObtainPairView subclass that uses our custom serializer
+    allowing authentication via email or username.
+    """
+    serializer_class = EmailOrUsernameTokenObtainPairSerializer

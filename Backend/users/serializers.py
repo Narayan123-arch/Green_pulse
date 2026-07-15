@@ -2,6 +2,7 @@
 from rest_framework import serializers
 # pyrefly: ignore [missing-import]
 from django.contrib.auth import get_user_model
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 User = get_user_model()
 
@@ -78,3 +79,27 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 # class ForgotPasswordSerializer(serializers.Serializer):
 #     email=serializers.EmailField
+
+
+class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """
+    Custom SimpleJWT serializer to accept either username or email as the credential.
+    """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields[self.username_field] = serializers.CharField(required=False, write_only=True)
+        self.fields['email'] = serializers.CharField(required=False, write_only=True)
+
+    def validate(self, attrs):
+        username = attrs.get(self.username_field)
+        email = attrs.get('email')
+
+        if email and not username:
+            attrs[self.username_field] = email
+            attrs.pop('email', None)
+        elif not username and not email:
+            raise serializers.ValidationError(
+                "Either username or email is required."
+            )
+
+        return super().validate(attrs)

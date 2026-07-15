@@ -63,17 +63,27 @@ TEMPLATES = [{
     },
 }]
 
+import sys
+
 # Database
-DATABASES = {
-    "default": {
-        "ENGINE":   "django.db.backends.postgresql",
-        "NAME":     os.getenv("DB_NAME",     "smart_waste_db"),
-        "USER":     os.getenv("DB_USER",     "postgres"),
-        "PASSWORD": os.getenv("DB_PASSWORD", ""),
-        "HOST":     os.getenv("DB_HOST",     "localhost"),
-        "PORT":     os.getenv("DB_PORT",     "5432"),
+if 'test' in sys.argv:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE":   "django.db.backends.postgresql",
+            "NAME":     os.getenv("DB_NAME",     "smart_waste_db"),
+            "USER":     os.getenv("DB_USER",     "postgres"),
+            "PASSWORD": os.getenv("DB_PASSWORD", ""),
+            "HOST":     os.getenv("DB_HOST",     "localhost"),
+            "PORT":     os.getenv("DB_PORT",     "5432"),
+        }
+    }
 
 # REST Framework
 REST_FRAMEWORK = {
@@ -110,6 +120,11 @@ MEDIA_URL   = "/media/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "users.CustomUser"
+
+AUTHENTICATION_BACKENDS = [
+    "users.backends.EmailOrUsernameModelBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 AI_SERVER_URL = os.getenv("AI_SERVER_URL", "http://localhost:8001/detect")
 

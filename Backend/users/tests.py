@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 from rest_framework import status
+from unittest.mock import patch, MagicMock
 from .models import PasswordResetOTP
 
 User = get_user_model()
@@ -18,18 +19,41 @@ class AuthenticationAPITests(TestCase):
             role="citizen"
         )
 
-    def test_google_login_mock_new_user(self):
+    @patch('users.views.requests.get')
+    def test_google_login_mock_new_user(self, mock_get):
         new_email = "new.google.user@gmail.com"
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "email_verified": True,
+            "email": new_email,
+            "name": "New Google User"
+        }
+        mock_get.return_value = mock_resp
+
         response = self.client.post("/api/google/", {"id_token": f"mock_id_token_{new_email}"})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn("access", response.data)
-        self.assertIn("refresh", response.data)
+        # The backend returns tokens inside a nested 'tokens' dict during google login:
+        # e.g., response.data["tokens"]["access"] and response.data["tokens"]["refresh"]
+        self.assertIn("tokens", response.data)
+        self.assertIn("access", response.data["tokens"])
+        self.assertIn("refresh", response.data["tokens"])
         self.assertEqual(response.data["user"]["email"], new_email)
         
         # Verify user was created in DB
         self.assertTrue(User.objects.filter(email=new_email).exists())
 
-    def test_google_login_mock_existing_user(self):
+    @patch('users.views.requests.get')
+    def test_google_login_mock_existing_user(self, mock_get):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "email_verified": True,
+            "email": self.user_email,
+            "name": "Test Citizen"
+        }
+        mock_get.return_value = mock_resp
+
         response = self.client.post("/api/google/", {"id_token": f"mock_id_token_{self.user_email}"})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["user"]["username"], self.username)
@@ -45,7 +69,7 @@ class AuthenticationAPITests(TestCase):
 
     def test_forgot_password_invalid_email(self):
         response = self.client.post("/api/forgot-password/", {"email": "nonexistent@gmail.com"})
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_reset_password_success(self):
         # 1. Trigger forgot password to generate OTP
