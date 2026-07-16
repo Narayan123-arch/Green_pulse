@@ -11,9 +11,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Strip Windows CRLF line endings (fixes "no such file or directory" on Windows clones)
-RUN sed -i 's/\r//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 8000
 
-ENTRYPOINT ["/app/entrypoint.sh"]
+# Use shell wrapper to strip CRLF at container START TIME
+# (volume mount ./Backend:/app overwrites the image at runtime, so build-time sed is not enough)
+ENTRYPOINT ["/bin/sh", "-c", "sed -i 's/\\r//' /app/entrypoint.sh && exec /app/entrypoint.sh"]
