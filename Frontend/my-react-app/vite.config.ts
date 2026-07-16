@@ -7,4 +7,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  server: {
+    host: true,   // bind to 0.0.0.0 so Docker can expose the port
+    port: 5173,
+  },
 });

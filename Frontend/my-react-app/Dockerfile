@@ -16,5 +16,5 @@ COPY . .
 # Expose port
 EXPOSE 5173
 
-# Start the dev server with host binding
-CMD ["npm", "run", "dev", "--", "--host"]
+# Start the dev server (host binding configured in vite.config.ts)
+CMD ["npm", "run", "dev"]
