@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
   LogOut, 
@@ -15,6 +15,8 @@ import {
   Search,
   RefreshCw
 } from 'lucide-react';
+import AdminHeatmap from './Map/Adminmap';
+import { getAllReports } from '../services/api';
 
 interface WasteReport {
   id: string;
@@ -41,6 +43,35 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
   const [selectedReport, setSelectedReport] = useState<WasteReport | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'map'>('grid');
+
+  useEffect(() => {
+    fetchAdminReports();
+  }, []);
+
+  const fetchAdminReports = async () => {
+    setIsRefreshing(true);
+    try {
+      const response = await getAllReports();
+      const mappedReports = (response.reports || []).map((r: any) => ({
+        id: String(r.id),
+        photo_url: r.photo_url || '',
+        ai_classification_status: (r.needs_review ? 'needs_review' : 'manually_reviewed') as WasteReport['ai_classification_status'],
+        status: (r.status === 'reported' ? 'pending' : r.status) as WasteReport['status'],
+        waste_type: r.waste_type ? (r.waste_type.toLowerCase() as WasteReport['waste_type']) : 'unclassified',
+        address: r.description || '',
+        latitude: Number(r.latitude),
+        longitude: Number(r.longitude),
+        created_at: r.created_at,
+        ai_confidence: r.confidence || 0
+      }));
+      setReports(mappedReports);
+    } catch (error) {
+      console.error("Failed to load admin reports:", error);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const filteredReports = reports.filter((report) => {
     const matchesFilter =
@@ -57,10 +88,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
   });
 
   const handleRefresh = () => {
-    setIsRefreshing(true);
-    setTimeout(() => {
-      setIsRefreshing(false);
-    }, 1000);
+    fetchAdminReports();
   };
 
   const needsReviewCount = reports.filter((r) => r.ai_classification_status === 'needs_review').length;
@@ -126,7 +154,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
         {/* Dynamic Sign-Out Button with blue hover design */}
         <button 
           onClick={onSignOut}
-          className="group flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold text-gray-600 hover:text-blue-600 hover:bg-blue-50/70 border border-transparent hover:border-blue-100/80 transition-all duration-200 active:scale-95"
+          className="group flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold text-gray-600 hover:text-blue-600 hover:bg-blue-50/70 border border-transparent hover:border-blue-100/80 transition-all duration-200 active:scale-95 cursor-pointer"
         >
           <LogOut className="w-4 h-4 text-gray-400 group-hover:text-blue-500 transition-colors" />
           Sign Out
@@ -153,8 +181,8 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
               <h3 className="text-3xl font-bold tracking-tight text-gray-900">{reviewedCount}</h3>
               <span className="text-xs font-semibold text-gray-400 tracking-tight mt-1 inline-block">Reviewed</span>
             </div>
-            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-500">
-              <CheckCircle className="w-5 h-5" />
+            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-505">
+              <CheckCircle className="w-5 h-5 text-emerald-500" />
             </div>
           </div>
 
@@ -178,7 +206,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             </div>
           </div>
         </section>
-
+ 
         {/* Unified Controls Panel */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-gray-100 p-3 rounded-2xl shadow-sm">
           <div className="flex items-center gap-3 px-1">
@@ -189,7 +217,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                 <button
                   key={filter}
                   onClick={() => setReviewFilter(filter)}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     reviewFilter === filter
                       ? 'bg-gradient-to-r from-violet-500 to-indigo-500 text-white shadow-md shadow-violet-500/20'
                       : 'bg-[#F1F5F9] text-gray-600 hover:bg-gray-200'
@@ -203,7 +231,31 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            {/* View Mode Toggle Ribbon */}
+            <div className="flex bg-[#F1F5F9] p-1 rounded-xl gap-1 shrink-0 border border-gray-100">
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'grid'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-400 hover:text-gray-600'
+                }`}
+              >
+                Grid View
+              </button>
+              <button
+                onClick={() => setViewMode('map')}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'map'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-400 hover:text-gray-600'
+                }`}
+              >
+                Map View
+              </button>
+            </div>
+
             <div className="relative flex-1 md:w-72">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input 
@@ -226,7 +278,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             <button 
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="p-2 text-gray-500 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 active:scale-95 border border-gray-200 rounded-xl transition-all h-[34px] w-[34px] flex items-center justify-center shrink-0"
+              className="p-2 text-gray-500 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 active:scale-95 border border-gray-200 rounded-xl transition-all h-[34px] w-[34px] flex items-center justify-center shrink-0 cursor-pointer"
               title="Refresh logs"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-violet-600' : ''}`} />
@@ -235,7 +287,11 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
         </div>
 
         {/* Display Container */}
-        {filteredReports.length === 0 ? (
+        {viewMode === 'map' ? (
+          <div className="w-full">
+            <AdminHeatmap />
+          </div>
+        ) : filteredReports.length === 0 ? (
           <div className="bg-white border border-gray-100 rounded-3xl py-20 px-6 text-center shadow-sm flex flex-col items-center justify-center min-h-[280px]">
             <div className="w-16 h-16 bg-[#DCFCE7] rounded-2xl flex items-center justify-center mb-4 text-[#22C55E]">
               <CheckCircle className="w-8 h-8" />
@@ -245,7 +301,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             </h4>
           </div>
         ) : (
-          <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 animate-in fade-in duration-200">
             {filteredReports.map((report) => (
               <div key={report.id} className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group hover:border-gray-200 transition-all">
                 <div className="relative">
@@ -290,7 +346,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
 
                   <button 
                     onClick={() => setSelectedReport(report)} 
-                    className="w-full py-2 bg-gray-50 border border-gray-200 text-gray-700 font-bold text-xs rounded-xl hover:bg-violet-600 hover:text-white hover:border-transparent transition-all flex items-center justify-center gap-1.5"
+                    className="w-full py-2 bg-gray-50 border border-gray-200 text-gray-700 font-bold text-xs rounded-xl hover:bg-violet-600 hover:text-white hover:border-transparent transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     Review Classification
@@ -310,7 +366,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
               <img src={selectedReport.photo_url} alt="Inspected context" className="w-full h-64 object-cover" />
               <button 
                 onClick={() => setSelectedReport(null)} 
-                className="absolute top-4 right-4 p-2 bg-white/90 rounded-full hover:bg-white text-gray-700 shadow-sm transition-colors"
+                className="absolute top-4 right-4 p-2 bg-white/90 rounded-full hover:bg-white text-gray-700 shadow-sm transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -348,7 +404,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                     <button
                       key={type}
                       onClick={() => handleUpdateClassification(selectedReport.id, type)}
-                      className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
+                      className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${
                         selectedReport.waste_type === type 
                           ? 'border-violet-500 bg-violet-50/40 text-violet-700 font-bold' 
                           : 'border-gray-100 hover:border-gray-200 text-gray-600'
@@ -368,14 +424,14 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleDeleteReport(selectedReport.id)}
-                    className="px-3 py-1.5 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                    className="px-3 py-1.5 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete Record
                   </button>
                   <button 
                     onClick={() => setSelectedReport(null)} 
-                    className="px-4 py-1.5 bg-gray-50 text-gray-600 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-100 transition-colors"
+                    className="px-4 py-1.5 bg-gray-50 text-gray-600 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
