@@ -31,15 +31,9 @@ export default function LandingPage() {
     },
   ];
 
-  const stats = [
-    { value: '12K+', label: 'Reports Filed' },
-    { value: '98%', label: 'Cleanup Rate' },
-    { value: '340+', label: 'Active Citizens' },
-  ];
-
   return (
     <div className="min-h-screen w-full bg-[#030712] text-slate-100 font-sans antialiased overflow-x-hidden selection:bg-emerald-500/30 selection:text-emerald-300">
-      
+
       {/* ── BACKGROUND LAYER ── */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.08),transparent_50%),radial-gradient(ellipse_at_bottom,rgba(4,120,87,0.05),transparent_60%)] pointer-events-none" />
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#1f293710_1px,transparent_1px),linear-gradient(to_bottom,#1f293710_1px,transparent_1px)] bg-[size:4rem_4rem] pointer-events-none" />
@@ -98,16 +92,6 @@ export default function LandingPage() {
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
-
-        {/* Minimalist Grid Stats */}
-        <div className="grid grid-cols-3 gap-8 md:gap-24 mt-24 border border-slate-800/80 bg-slate-900/20 backdrop-blur-sm p-6 md:p-8 rounded-2xl w-full max-w-3xl">
-          {stats.map((s) => (
-            <div key={s.label} className="text-center">
-              <div className="text-2xl md:text-4xl font-extrabold text-white bg-gradient-to-b from-white to-slate-300 bg-clip-text text-transparent">{s.value}</div>
-              <div className="text-xs md:text-sm font-medium text-slate-500 mt-1">{s.label}</div>
-            </div>
-          ))}
-        </div>
       </section>
 
       {/* ━━━━━━━━━━ BENTO FEATURES ━━━━━━━━━━ */}
@@ -165,7 +149,7 @@ export default function LandingPage() {
       <section className="relative z-10 max-w-5xl mx-auto px-6 py-16">
         <div className="relative rounded-3xl p-8 md:p-12 border border-emerald-500/20 bg-gradient-to-br from-emerald-950/20 to-slate-950 overflow-hidden text-center backdrop-blur-md">
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-emerald-500/5 blur-3xl pointer-events-none" />
-          
+
           <div className="flex items-center justify-center gap-3 mb-6">
             <Leaf className="w-6 h-6 text-emerald-400" />
             <Users className="w-6 h-6 text-teal-400" />
