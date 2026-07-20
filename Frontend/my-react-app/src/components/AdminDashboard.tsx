@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
-import { 
-  ShieldCheck, 
-  LogOut, 
-  MapPin, 
-  Clock, 
-  AlertCircle, 
-  CheckCircle, 
-  BarChart3, 
+import {
+  LogOut,
+  MapPin,
+  Clock,
+  AlertCircle,
+  CheckCircle,
+  BarChart3,
   Settings,
   Eye,
   X,
@@ -17,6 +16,9 @@ import {
 } from 'lucide-react';
 import AdminHeatmap from './Map/Adminmap';
 import { getAllReports } from '../services/api';
+
+// Path to your transparent SafaCity square emblem PNG (e.g. 88x88 px)
+import safaCityIcon from '../assets/safacity-icon.png';
 
 interface WasteReport {
   id: string;
@@ -94,8 +96,8 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
   const needsReviewCount = reports.filter((r) => r.ai_classification_status === 'needs_review').length;
   const reviewedCount = reports.filter((r) => r.ai_classification_status === 'manually_reviewed').length;
   const totalCount = reports.length;
-  const avgConfidence = totalCount > 0 
-    ? Math.round((reports.reduce((acc, r) => acc + (r.ai_confidence || 0), 0) / totalCount)) 
+  const avgConfidence = totalCount > 0
+    ? Math.round((reports.reduce((acc, r) => acc + (r.ai_confidence || 0), 0) / totalCount))
     : 0;
 
   const handleUpdateClassification = (id: string, newType: WasteReport['waste_type']) => {
@@ -138,21 +140,24 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans antialiased text-gray-900 selection:bg-violet-100">
-      
+
       {/* --- TOP BRAND ACTION BANNER --- */}
       <header className="bg-white border-b border-gray-100 px-6 lg:px-16 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm shadow-gray-100/40">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-md shadow-violet-500/20">
-            <ShieldCheck className="w-5 h-5 text-white" />
-          </div>
+          {/* Square SafaCity Icon Badge */}
+          <img
+            src={safaCityIcon}
+            alt="SafaCity"
+            className="w-11 h-11 object-contain rounded-xl p-0.5"
+          />
           <div>
             <h1 className="text-base font-bold text-gray-900 tracking-tight leading-none mb-1">Admin Panel</h1>
             <span className="text-xs text-gray-400 font-medium">System Admin</span>
           </div>
         </div>
 
-        {/* Dynamic Sign-Out Button with blue hover design */}
-        <button 
+        {/* Dynamic Sign-Out Button */}
+        <button
           onClick={onSignOut}
           className="group flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold text-gray-600 hover:text-blue-600 hover:bg-blue-50/70 border border-transparent hover:border-blue-100/80 transition-all duration-200 active:scale-95 cursor-pointer"
         >
@@ -163,7 +168,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
 
       {/* --- DASHBOARD WRAPPER --- */}
       <main className="max-w-7xl mx-auto px-6 lg:px-16 py-10 flex flex-col gap-8">
-        
+
         {/* Metric Cards Matrix */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
@@ -206,7 +211,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             </div>
           </div>
         </section>
- 
+
         {/* Unified Controls Panel */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-gray-100 p-3 rounded-2xl shadow-sm">
           <div className="flex items-center gap-3 px-1">
@@ -217,11 +222,10 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                 <button
                   key={filter}
                   onClick={() => setReviewFilter(filter)}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    reviewFilter === filter
-                      ? 'bg-gradient-to-r from-violet-500 to-indigo-500 text-white shadow-md shadow-violet-500/20'
-                      : 'bg-[#F1F5F9] text-gray-600 hover:bg-gray-200'
-                  }`}
+                  className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${reviewFilter === filter
+                    ? 'bg-gradient-to-r from-violet-500 to-indigo-500 text-white shadow-md shadow-violet-500/20'
+                    : 'bg-[#F1F5F9] text-gray-600 hover:bg-gray-200'
+                    }`}
                 >
                   {filter === 'needs_review' && 'Needs Review'}
                   {filter === 'manually_reviewed' && 'Reviewed'}
@@ -236,21 +240,19 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             <div className="flex bg-[#F1F5F9] p-1 rounded-xl gap-1 shrink-0 border border-gray-100">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'grid'
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-400 hover:text-gray-600'
-                }`}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'grid'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-400 hover:text-gray-600'
+                  }`}
               >
                 Grid View
               </button>
               <button
                 onClick={() => setViewMode('map')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'map'
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-400 hover:text-gray-600'
-                }`}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'map'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-400 hover:text-gray-600'
+                  }`}
               >
                 Map View
               </button>
@@ -258,7 +260,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
 
             <div className="relative flex-1 md:w-72">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input 
+              <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -266,7 +268,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                 className="w-full pl-9 pr-4 py-1.5 bg-gray-50 border border-gray-200 focus:border-violet-400 rounded-xl text-xs font-medium focus:outline-none focus:ring-4 focus:ring-violet-500/10 transition-all placeholder:text-gray-400"
               />
               {searchTerm && (
-                <button 
+                <button
                   onClick={() => setSearchTerm('')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded-md"
                 >
@@ -275,7 +277,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
               )}
             </div>
 
-            <button 
+            <button
               onClick={handleRefresh}
               disabled={isRefreshing}
               className="p-2 text-gray-500 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 active:scale-95 border border-gray-200 rounded-xl transition-all h-[34px] w-[34px] flex items-center justify-center shrink-0 cursor-pointer"
@@ -307,9 +309,8 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                 <div className="relative">
                   <img src={report.photo_url} alt="Waste entry" className="w-full h-44 object-cover" />
                   <div className="absolute top-3 right-3">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase shadow-sm ${
-                      report.ai_classification_status === 'needs_review' ? 'bg-amber-500 text-white' : 'bg-emerald-500 text-white'
-                    }`}>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase shadow-sm ${report.ai_classification_status === 'needs_review' ? 'bg-amber-500 text-white' : 'bg-emerald-500 text-white'
+                      }`}>
                       {report.ai_classification_status === 'needs_review' ? 'Needs Review' : 'Reviewed'}
                     </span>
                   </div>
@@ -344,8 +345,8 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                     </div>
                   </div>
 
-                  <button 
-                    onClick={() => setSelectedReport(report)} 
+                  <button
+                    onClick={() => setSelectedReport(report)}
                     className="w-full py-2 bg-gray-50 border border-gray-200 text-gray-700 font-bold text-xs rounded-xl hover:bg-violet-600 hover:text-white hover:border-transparent transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
@@ -364,16 +365,15 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative flex flex-col border border-gray-100">
             <div className="relative">
               <img src={selectedReport.photo_url} alt="Inspected context" className="w-full h-64 object-cover" />
-              <button 
-                onClick={() => setSelectedReport(null)} 
+              <button
+                onClick={() => setSelectedReport(null)}
                 className="absolute top-4 right-4 p-2 bg-white/90 rounded-full hover:bg-white text-gray-700 shadow-sm transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
               <div className="absolute bottom-4 left-4">
-                <span className={`px-2.5 py-1 rounded-full text-xs font-bold border shadow-sm ${
-                  selectedReport.ai_classification_status === 'needs_review' ? 'bg-amber-500 border-amber-400 text-white' : 'bg-emerald-500 border-emerald-400 text-white'
-                }`}>
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold border shadow-sm ${selectedReport.ai_classification_status === 'needs_review' ? 'bg-amber-500 border-amber-400 text-white' : 'bg-emerald-500 border-emerald-400 text-white'
+                  }`}>
                   {selectedReport.ai_classification_status === 'needs_review' ? 'Awaiting Review' : 'Manually Reviewed'}
                 </span>
               </div>
@@ -404,11 +404,10 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                     <button
                       key={type}
                       onClick={() => handleUpdateClassification(selectedReport.id, type)}
-                      className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${
-                        selectedReport.waste_type === type 
-                          ? 'border-violet-500 bg-violet-50/40 text-violet-700 font-bold' 
-                          : 'border-gray-100 hover:border-gray-200 text-gray-600'
-                      }`}
+                      className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${selectedReport.waste_type === type
+                        ? 'border-violet-500 bg-violet-50/40 text-violet-700 font-bold'
+                        : 'border-gray-100 hover:border-gray-200 text-gray-600'
+                        }`}
                     >
                       <div className={`w-5 h-5 rounded-md ${colors[type]}`} />
                       <span className="text-xs font-semibold capitalize tracking-tight">{type}</span>
@@ -429,8 +428,8 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete Record
                   </button>
-                  <button 
-                    onClick={() => setSelectedReport(null)} 
+                  <button
+                    onClick={() => setSelectedReport(null)}
                     className="px-4 py-1.5 bg-gray-50 text-gray-600 rounded-xl text-xs font-bold border border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
                   >
                     Cancel
