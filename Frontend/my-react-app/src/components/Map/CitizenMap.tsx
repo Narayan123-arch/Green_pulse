@@ -1,7 +1,7 @@
 // src/components/Map/CitizenMap.tsx
 
 import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { getMyReports } from "../../services/api";
@@ -11,7 +11,7 @@ import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 
-// Fix leaflet marker icons for Vite
+// Fix Leaflet marker icons for Vite asset bundling
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
     iconRetinaUrl: markerIcon2x,
@@ -41,53 +41,30 @@ const WASTE_ICONS: Record<string, string> = {
 const getWasteIcon = (wasteType: string) =>
     WASTE_ICONS[wasteType?.toLowerCase()] || WASTE_ICONS.default;
 
-// ── MOCK DATA (shown when no real reports are available) ──────────────────────
-const MOCK_REPORTS: WasteReport[] = [
-    {
-        id: 1001, citizen_name: "You", citizen_email: "me@example.com",
-        photo_url: "", latitude: 27.7172, longitude: 85.3240,
-        waste_type: "PLASTIC", category: "recyclable", confidence: 88,
-        needs_review: false, description: "Plastic bottles near park", status: "reported",
-        confirmations: 2, created_at: new Date(Date.now() - 86400000).toISOString(),
-        updated_at: new Date().toISOString(), resolved_at: null,
-    },
-    {
-        id: 1002, citizen_name: "You", citizen_email: "me@example.com",
-        photo_url: "", latitude: 27.7195, longitude: 85.3180,
-        waste_type: "PAPER", category: "recyclable", confidence: 76,
-        needs_review: false, description: "Newspapers dumped on roadside", status: "acknowledged",
-        confirmations: 1, created_at: new Date(Date.now() - 172800000).toISOString(),
-        updated_at: new Date().toISOString(), resolved_at: null,
-    },
-    {
-        id: 1003, citizen_name: "You", citizen_email: "me@example.com",
-        photo_url: "", latitude: 27.7145, longitude: 85.3310,
-        waste_type: "BIODEGRADABLE", category: "disposable", confidence: 91,
-        needs_review: false, description: "Food waste near market", status: "in_progress",
-        confirmations: 4, created_at: new Date(Date.now() - 259200000).toISOString(),
-        updated_at: new Date().toISOString(), resolved_at: null,
-    },
-    {
-        id: 1004, citizen_name: "You", citizen_email: "me@example.com",
-        photo_url: "", latitude: 27.7210, longitude: 85.3150,
-        waste_type: "METAL", category: "recyclable", confidence: 82,
-        needs_review: false, description: "Old metal cans near bus stop", status: "resolved",
-        confirmations: 3, created_at: new Date(Date.now() - 432000000).toISOString(),
-        updated_at: new Date().toISOString(), resolved_at: new Date().toISOString(),
-    },
-    {
-        id: 1005, citizen_name: "You", citizen_email: "me@example.com",
-        photo_url: "", latitude: 27.7130, longitude: 85.3270,
-        waste_type: "CARDBOARD", category: "recyclable", confidence: 68,
-        needs_review: true, description: "Cardboard boxes in alley", status: "reported",
-        confirmations: 0, created_at: new Date(Date.now() - 3600000).toISOString(),
-        updated_at: new Date().toISOString(), resolved_at: null,
-    },
-];
+// ── RECENTER HELPER ────────────────────────────────────────────────────────────
+// Automatically recalculates map bounds so all active report pins fit inside the view
+function RecenterMap({ reports }: { reports: WasteReport[] }) {
+    const map = useMap();
+
+    useEffect(() => {
+        const validReports = reports.filter(
+            (r) => r.latitude && r.longitude && !isNaN(Number(r.latitude)) && !isNaN(Number(r.longitude))
+        );
+
+        if (validReports.length > 0) {
+            const bounds = L.latLngBounds(
+                validReports.map((r) => [Number(r.latitude), Number(r.longitude)])
+            );
+            map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+        }
+    }, [reports, map]);
+
+    return null;
+}
 
 // ── CUSTOM MARKER WITH STATUS + WASTE TYPE ────────────────────────────────────
 const createCustomMarker = (status: string, wasteType: string) => {
-    const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.reported;
+    const cfg = STATUS_CONFIG[status?.toLowerCase()] || STATUS_CONFIG.reported;
     const icon = getWasteIcon(wasteType);
 
     return L.divIcon({
@@ -142,8 +119,8 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
 
     const reports = propReports !== undefined ? propReports : internalReports;
 
-    // Kathmandu center
-    const center: [number, number] = [27.7172, 85.3240];
+    // Default Kathmandu valley coordinates fallback
+    const defaultCenter: [number, number] = [27.7172, 85.3240];
 
     useEffect(() => {
         if (propReports === undefined) {
@@ -156,13 +133,18 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
     const fetchMyReports = async () => {
         try {
             const response = await getMyReports();
-            setInternalReports(response.reports);
+            setInternalReports(response.reports || []);
         } catch (error) {
             console.error("Failed to fetch reports:", error);
         } finally {
             setLoading(false);
         }
     };
+
+    // Filter out items without valid numeric lat/lng
+    const validReports = reports.filter(
+        (r) => r.latitude !== null && r.longitude !== null && !isNaN(Number(r.latitude)) && !isNaN(Number(r.longitude))
+    );
 
     if (loading) {
         return (
@@ -176,7 +158,7 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
         <div className="w-full rounded-xl overflow-hidden border border-gray-100 shadow-sm">
             <div className="w-full h-96">
                 <MapContainer
-                    center={center}
+                    center={defaultCenter}
                     zoom={13}
                     style={{ height: "100%", width: "100%" }}
                 >
@@ -186,9 +168,13 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                     />
 
+                    {/* Auto-adjust bounds when user adds or receives reports */}
+                    <RecenterMap reports={validReports} />
+
                     {/* Report markers */}
-                    {reports.map((report) => {
-                        const cfg = STATUS_CONFIG[report.status] || STATUS_CONFIG.reported;
+                    {validReports.map((report) => {
+                        const statusKey = report.status?.toLowerCase() || 'reported';
+                        const cfg = STATUS_CONFIG[statusKey] || STATUS_CONFIG.reported;
                         return (
                             <Marker
                                 key={report.id}

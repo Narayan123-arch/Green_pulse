@@ -1,4 +1,3 @@
-# reports/models.py
 from django.db import models
 from django.conf import settings
 
@@ -30,8 +29,8 @@ class WasteReport(models.Model):
     # Who reported
     citizen = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete    = models.CASCADE,
-        related_name = "reports"
+        on_delete=models.CASCADE,
+        related_name="reports"
     )
 
     # Photo stored in Cloudinary
@@ -42,26 +41,14 @@ class WasteReport(models.Model):
     longitude = models.FloatField()
 
     # AI Classification result
-    waste_type   = models.CharField(
-                   max_length=20,
-                   choices=WASTE_TYPES,
-                   default="UNKNOWN"
-                   )
-    category     = models.CharField(
-                   max_length=20,
-                   choices=CATEGORY_CHOICES,
-                   default="irrecyclable"
-                   )
+    waste_type   = models.CharField(max_length=20, choices=WASTE_TYPES, default="UNKNOWN")
+    category     = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="irrecyclable")
     confidence   = models.FloatField(default=0)
     needs_review = models.BooleanField(default=False)
 
     # Report info
     description   = models.TextField(blank=True)
-    status        = models.CharField(
-                    max_length=20,
-                    choices=STATUS_CHOICES,
-                    default="reported"
-                    )
+    status        = models.CharField(max_length=20, choices=STATUS_CHOICES, default="reported")
     confirmations = models.IntegerField(default=1)
 
     # Timestamps

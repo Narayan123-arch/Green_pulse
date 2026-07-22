@@ -1,4 +1,8 @@
-const BASE_URL = "http://localhost:8000/api";
+const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
+
+// ==========================================
+// Types & Interfaces
+// ==========================================
 
 export interface WasteReport {
   id: number;
@@ -25,59 +29,10 @@ export interface FetchReportsResponse {
   reports: WasteReport[];
 }
 
-export async function getMyReports(): Promise<FetchReportsResponse> {
-  const token = localStorage.getItem("accessToken");
-  if (!token) {
-    throw new Error("No access token found");
-  }
-
-  const response = await fetch(`${BASE_URL}/reports/my-reports/`, {
-    method: "GET",
-    headers: {
-      "Authorization": `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || "Failed to fetch my reports");
-  }
-
-  return response.json();
-}
-
-export async function submitReport(
-  photo: File,
-  latitude: number,
-  longitude: number,
-  description: string
-): Promise<any> {
-  const token = localStorage.getItem("accessToken");
-  if (!token) {
-    throw new Error("No access token found");
-  }
-
-  const formData = new FormData();
-  formData.append("photo", photo);
-  formData.append("latitude", latitude.toString());
-  formData.append("longitude", longitude.toString());
-  formData.append("description", description);
-
-  const response = await fetch(`${BASE_URL}/reports/submit/`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token}`,
-    },
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error || errorData.detail || "Failed to submit report");
-  }
-
-  return response.json();
+export interface SubmitReportResponse {
+  success: boolean;
+  message: string;
+  report: WasteReport;
 }
 
 export interface HeatmapPoint {
@@ -94,11 +49,88 @@ export interface HeatmapResponse {
   data: HeatmapPoint[];
 }
 
-export async function getAllReports(): Promise<FetchReportsResponse> {
+// ==========================================
+// Helper Functions
+// ==========================================
+
+/**
+ * Retrieves the JWT access token from localStorage.
+ */
+function getAuthToken(): string {
   const token = localStorage.getItem("accessToken");
   if (!token) {
-    throw new Error("No access token found");
+    throw new Error("No access token found. Please log in.");
   }
+  return token;
+}
+
+// ==========================================
+// API Functions
+// ==========================================
+
+/**
+ * Fetch all waste reports submitted by the logged-in citizen.
+ */
+export async function getMyReports(): Promise<FetchReportsResponse> {
+  const token = getAuthToken();
+
+  const response = await fetch(`${BASE_URL}/reports/my-reports/`, {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || errorData.detail || "Failed to fetch my reports");
+  }
+
+  return response.json();
+}
+
+/**
+ * Submit a new waste report with a photo, GPS location, and optional description.
+ * Form Data is sent as `multipart/form-data`.
+ */
+export async function submitReport(
+  photo: File,
+  latitude: number,
+  longitude: number,
+  description: string = ""
+): Promise<SubmitReportResponse> {
+  const token = getAuthToken();
+
+  const formData = new FormData();
+  formData.append("photo", photo);
+  formData.append("latitude", latitude.toString());
+  formData.append("longitude", longitude.toString());
+  formData.append("description", description);
+
+  const response = await fetch(`${BASE_URL}/reports/submit/`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      // Note: Do NOT set Content-Type header here; 
+      // the browser automatically sets 'multipart/form-data' with boundary
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || errorData.detail || "Failed to submit report");
+  }
+
+  return response.json();
+}
+
+/**
+ * Fetch all waste reports in the system (used for Admin Dashboard & management).
+ */
+export async function getAllReports(): Promise<FetchReportsResponse> {
+  const token = getAuthToken();
 
   const response = await fetch(`${BASE_URL}/reports/all/`, {
     method: "GET",
@@ -110,17 +142,21 @@ export async function getAllReports(): Promise<FetchReportsResponse> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || "Failed to fetch all reports");
+    throw new Error(errorData.error || errorData.detail || "Failed to fetch all reports");
   }
 
   return response.json();
 }
 
+/**
+ * Fetch spatial coordinates and waste intensity for Leaflet/Google Maps heatmap rendering.
+ */
 export async function getHeatmap(): Promise<HeatmapResponse> {
   const token = localStorage.getItem("accessToken");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
+  
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
@@ -132,20 +168,20 @@ export async function getHeatmap(): Promise<HeatmapResponse> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || "Failed to fetch heatmap data");
+    throw new Error(errorData.error || errorData.detail || "Failed to fetch heatmap data");
   }
 
   return response.json();
 }
 
+/**
+ * Update report status (e.g., 'acknowledged', 'in_progress', 'resolved').
+ */
 export async function updateStatus(
   reportId: number,
-  data: { status: string }
-): Promise<any> {
-  const token = localStorage.getItem("accessToken");
-  if (!token) {
-    throw new Error("No access token found");
-  }
+  data: { status: "reported" | "acknowledged" | "in_progress" | "resolved" }
+): Promise<SubmitReportResponse> {
+  const token = getAuthToken();
 
   const response = await fetch(`${BASE_URL}/reports/update-status/${reportId}/`, {
     method: "PATCH",
@@ -163,4 +199,3 @@ export async function updateStatus(
 
   return response.json();
 }
-
