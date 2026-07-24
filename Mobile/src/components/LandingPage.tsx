@@ -5,13 +5,13 @@ import {
     View,
     ScrollView,
     TouchableOpacity,
-    SafeAreaView,
     StatusBar,
     Dimensions,
+    Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-    MapPin,
     Zap,
     ShieldCheck,
     ArrowRight,
@@ -20,6 +20,9 @@ import {
     BarChart3,
 } from 'lucide-react-native';
 
+// Step out of components/ -> src/ -> root to access assets/
+const logoIcon = require('../../assets/images/safacity-icon.png');
+
 const { width } = Dimensions.get('window');
 
 export default function LandingPage() {
@@ -27,7 +30,7 @@ export default function LandingPage() {
 
     const features = [
         {
-            icon: MapPin,
+            icon: Zap,
             title: 'GPS-Powered Reporting',
             desc: 'Pinpoint waste locations automatically — no manual entry needed.',
         },
@@ -63,9 +66,11 @@ export default function LandingPage() {
                 {/* ━━━━━━━━━━ NAVBAR ━━━━━━━━━━ */}
                 <View style={styles.nav}>
                     <TouchableOpacity style={styles.navBrand} activeOpacity={0.8} onPress={() => router.push('/')}>
-                        <View style={styles.brandIconWrapper}>
-                            <MapPin size={20} color="#030712" strokeWidth={2.5} />
-                        </View>
+                        <Image
+                            source={logoIcon}
+                            style={styles.brandLogo}
+                            resizeMode="contain"
+                        />
                         <Text style={styles.brandText}>
                             Safa<Text style={styles.brandAccent}>City</Text>
                         </Text>
@@ -173,7 +178,11 @@ export default function LandingPage() {
                 {/* ━━━━━━━━━━ FOOTER ━━━━━━━━━━ */}
                 <View style={styles.footer}>
                     <View style={styles.footerBrand}>
-                        <MapPin size={16} color="#34D399" />
+                        <Image
+                            source={logoIcon}
+                            style={styles.footerLogo}
+                            resizeMode="contain"
+                        />
                         <Text style={styles.footerBrandText}>SafaCity</Text>
                     </View>
                     <Text style={styles.footerCopy}>
@@ -211,13 +220,10 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 10,
     },
-    brandIconWrapper: {
+    brandLogo: {
         width: 36,
         height: 36,
-        borderRadius: 10,
-        backgroundColor: '#10B981',
-        alignItems: 'center',
-        justifyContent: 'center',
+        borderRadius: 8,
     },
     brandText: {
         fontSize: 20,
@@ -432,6 +438,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
+    },
+    footerLogo: {
+        width: 20,
+        height: 20,
+        borderRadius: 4,
     },
     footerBrandText: {
         color: '#94A3B8',
