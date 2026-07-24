@@ -189,7 +189,7 @@ export default function AdminHeatmap() {
         }
     };
 
-    const handleStatusUpdate = async (reportId: number, newStatus: string) => {
+    const handleStatusUpdate = async (reportId: number, newStatus: "reported" | "acknowledged" | "in_progress" | "resolved") => {
         setUpdating(true);
         try {
             await updateStatus(reportId, { status: newStatus });

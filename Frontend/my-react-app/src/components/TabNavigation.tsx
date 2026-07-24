@@ -1,5 +1,5 @@
 import React from 'react';
-import { TabType } from '../types/citizen';
+import type { TabType } from '../types/citizen';
 
 interface TabNavigationProps {
   activeTab: TabType;

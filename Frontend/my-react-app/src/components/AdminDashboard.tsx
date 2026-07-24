@@ -12,10 +12,17 @@ import {
   Trash2,
   Filter,
   Search,
-  RefreshCw
+  RefreshCw,
+  ExternalLink,
+  Download,
+  CheckSquare,
+  Play,
+  CheckCircle2,
+  XCircle,
+  Sparkles
 } from 'lucide-react';
 import AdminHeatmap from './Map/Adminmap';
-import { getAllReports } from '../services/api';
+import { getAllReports, updateStatus } from '../services/api';
 
 // Path to your transparent SafaCity square emblem PNG (e.g. 88x88 px)
 import safaCityIcon from '../assets/safacity-icon.png';
@@ -23,6 +30,7 @@ import safaCityIcon from '../assets/safacity-icon.png';
 interface WasteReport {
   id: string;
   photo_url: string;
+  bounded_photo_url?: string;
   ai_classification_status: 'needs_review' | 'manually_reviewed';
   status: 'pending' | 'acknowledged' | 'in_progress' | 'resolved' | 'rejected';
   waste_type: 'paper' | 'plastic' | 'biodegradable' | 'cardboard' | 'metal' | 'unclassified';
@@ -58,6 +66,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
       const mappedReports = (response.reports || []).map((r: any) => ({
         id: String(r.id),
         photo_url: r.photo_url || '',
+        bounded_photo_url: r.bounded_photo_url || r.photo_url || '',
         ai_classification_status: (r.needs_review ? 'needs_review' : 'manually_reviewed') as WasteReport['ai_classification_status'],
         status: (r.status === 'reported' ? 'pending' : r.status) as WasteReport['status'],
         waste_type: r.waste_type ? (r.waste_type.toLowerCase() as WasteReport['waste_type']) : 'unclassified',
@@ -100,15 +109,50 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
     ? Math.round((reports.reduce((acc, r) => acc + (r.ai_confidence || 0), 0) / totalCount))
     : 0;
 
-  const handleUpdateClassification = (id: string, newType: WasteReport['waste_type']) => {
-    setReports((prev) =>
-      prev.map((r) =>
-        r.id === id
-          ? { ...r, waste_type: newType, ai_classification_status: 'manually_reviewed', ai_confidence: 100 }
-          : r
-      )
-    );
-    setSelectedReport(null);
+
+  const handleUpdateReportStatus = async (id: string, newStatus: WasteReport['status']) => {
+    try {
+      const backendStatusMap: Record<string, "reported" | "acknowledged" | "in_progress" | "resolved"> = {
+        pending: "reported",
+        acknowledged: "acknowledged",
+        in_progress: "in_progress",
+        resolved: "resolved",
+        rejected: "resolved",
+      };
+      const apiStatus = backendStatusMap[newStatus] || "reported";
+      await updateStatus(Number(id), { status: apiStatus });
+      setReports((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status: newStatus, ai_classification_status: 'manually_reviewed' } : r))
+      );
+      if (selectedReport && selectedReport.id === id) {
+        setSelectedReport((prev) => (prev ? { ...prev, status: newStatus, ai_classification_status: 'manually_reviewed' } : null));
+      }
+    } catch (error) {
+      console.error("Failed to update status on backend:", error);
+    }
+  };
+
+  const exportToCSV = () => {
+    if (reports.length === 0) return;
+    const headers = ["ID", "Waste Type", "Status", "AI Confidence (%)", "Address / Note", "Latitude", "Longitude", "Created At"];
+    const rows = reports.map((r) => [
+      r.id,
+      r.waste_type,
+      r.status,
+      r.ai_confidence || 0,
+      `"${(r.address || "").replace(/"/g, '""')}"`,
+      r.latitude,
+      r.longitude,
+      r.created_at,
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `SafaCity_Waste_Reports_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleDeleteReport = (id: string) => {
@@ -285,6 +329,15 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-violet-600' : ''}`} />
             </button>
+
+            <button
+              onClick={exportToCSV}
+              className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+              title="Export report logs to CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
           </div>
         </div>
 
@@ -307,7 +360,11 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             {filteredReports.map((report) => (
               <div key={report.id} className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group hover:border-gray-200 transition-all">
                 <div className="relative">
-                  <img src={report.photo_url} alt="Waste entry" className="w-full h-44 object-cover" />
+                  <img
+                    src={report.photo_url}
+                    alt="Waste entry photo"
+                    className="w-full h-44 object-cover"
+                  />
                   <div className="absolute top-3 right-3">
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase shadow-sm ${report.ai_classification_status === 'needs_review' ? 'bg-amber-500 text-white' : 'bg-emerald-500 text-white'
                       }`}>
@@ -328,18 +385,45 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                     </div>
 
                     <div className="space-y-1.5 text-xs text-gray-500 font-medium">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">{report.address || `${report.latitude.toFixed(4)}, ${report.longitude.toFixed(4)}`}</span>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 overflow-hidden">
+                          <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                          <span className="truncate">{report.address || `${report.latitude.toFixed(4)}, ${report.longitude.toFixed(4)}`}</span>
+                        </div>
+                        <a
+                          href={`https://www.google.com/maps?q=${report.latitude},${report.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-violet-600 hover:text-violet-800 shrink-0 p-0.5"
+                          title="Open GPS in Google Maps"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
                       </div>
                       <div className="flex items-center gap-2">
                         <Clock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
                         <span>{formatDate(report.created_at)}</span>
                       </div>
                       {report.ai_confidence !== null && (
-                        <div className="flex items-center gap-2">
-                          <BarChart3 className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                          <span className="font-semibold text-gray-700">AI Confidence: {report.ai_confidence}%</span>
+                        <div className="space-y-1 pt-1">
+                          <div className="flex justify-between items-center text-[11px]">
+                            <span className="font-semibold text-gray-600 flex items-center gap-1">
+                              <Sparkles className="w-3 h-3 text-violet-500" /> AI Confidence
+                            </span>
+                            <span className="font-bold text-gray-900">{report.ai_confidence}%</span>
+                          </div>
+                          <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                report.ai_confidence >= 75
+                                  ? 'bg-emerald-500'
+                                  : report.ai_confidence >= 50
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                              }`}
+                              style={{ width: `${report.ai_confidence}%` }}
+                            />
+                          </div>
                         </div>
                       )}
                     </div>
@@ -364,13 +448,18 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative flex flex-col border border-gray-100">
             <div className="relative">
-              <img src={selectedReport.photo_url} alt="Inspected context" className="w-full h-64 object-cover" />
+              <img
+                src={selectedReport.photo_url}
+                alt="Inspected context"
+                className="w-full h-64 object-cover"
+              />
               <button
                 onClick={() => setSelectedReport(null)}
-                className="absolute top-4 right-4 p-2 bg-white/90 rounded-full hover:bg-white text-gray-700 shadow-sm transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-2 bg-white/90 rounded-full hover:bg-white text-gray-700 shadow-sm transition-colors cursor-pointer z-10"
               >
                 <X className="w-4 h-4" />
               </button>
+
               <div className="absolute bottom-4 left-4">
                 <span className={`px-2.5 py-1 rounded-full text-xs font-bold border shadow-sm ${selectedReport.ai_classification_status === 'needs_review' ? 'bg-amber-500 border-amber-400 text-white' : 'bg-emerald-500 border-emerald-400 text-white'
                   }`}>
@@ -380,41 +469,85 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
             </div>
 
             <div className="p-6">
-              <h3 className="text-base font-bold text-gray-900 mb-4 flex items-center gap-2 tracking-tight">
-                <Settings className="w-4 h-4 text-violet-500" />
-                Classify & Override Waste Type
-              </h3>
-
-              {selectedReport.ai_confidence !== null && (
-                <div className="mb-5 p-3.5 bg-violet-50/70 border border-violet-100 rounded-xl text-xs text-violet-800 flex justify-between items-center font-medium">
-                  <span><strong className="font-bold">Initial ML Confidence Index:</strong> {selectedReport.ai_confidence}%</span>
-                  {selectedReport.waste_type && (
-                    <span className="font-semibold bg-violet-100 px-2 py-0.5 rounded-md capitalize">Suggested: {selectedReport.waste_type}</span>
-                  )}
+              {/* Lifecycle Status Change Action Ribbon */}
+              <div className="mb-6 pb-4 border-b border-gray-100">
+                <label className="text-xs font-bold text-gray-700 block mb-2 tracking-tight">
+                  Update Cleanup Status
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    onClick={() => handleUpdateReportStatus(selectedReport.id, 'acknowledged')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      selectedReport.status === 'acknowledged'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                    }`}
+                  >
+                    <CheckSquare className="w-3.5 h-3.5" />
+                    Acknowledge
+                  </button>
+                  <button
+                    onClick={() => handleUpdateReportStatus(selectedReport.id, 'in_progress')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      selectedReport.status === 'in_progress'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    In Progress
+                  </button>
+                  <button
+                    onClick={() => handleUpdateReportStatus(selectedReport.id, 'resolved')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      selectedReport.status === 'resolved'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Resolved
+                  </button>
+                  <button
+                    onClick={() => handleUpdateReportStatus(selectedReport.id, 'rejected')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      selectedReport.status === 'rejected'
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                        : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                    }`}
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    Reject
+                  </button>
                 </div>
-              )}
+              </div>
 
+              <h3 className="text-xs font-bold text-gray-700 mb-2 tracking-tight">
+                Waste Category Breakdown
+              </h3>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-6">
                 {(['paper', 'plastic', 'biodegradable', 'cardboard', 'metal'] as const).map((type) => {
                   const colors: Record<string, string> = {
                     paper: 'bg-sky-400', plastic: 'bg-rose-400', biodegradable: 'bg-emerald-400',
                     cardboard: 'bg-amber-400', metal: 'bg-slate-400',
                   };
+                  const isSelected = selectedReport.waste_type === type;
                   return (
-                    <button
+                    <div
                       key={type}
-                      onClick={() => handleUpdateClassification(selectedReport.id, type)}
-                      className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-2 cursor-pointer ${selectedReport.waste_type === type
-                        ? 'border-violet-500 bg-violet-50/40 text-violet-700 font-bold'
-                        : 'border-gray-100 hover:border-gray-200 text-gray-600'
-                        }`}
+                      className={`p-3 rounded-xl border transition-all flex flex-col items-center gap-2 ${
+                        isSelected
+                          ? 'border-violet-500 bg-violet-50/40 text-violet-700 font-bold shadow-sm'
+                          : 'border-gray-100 bg-gray-50/50 text-gray-400 opacity-60'
+                      }`}
                     >
-                      <div className={`w-5 h-5 rounded-md ${colors[type]}`} />
+                      <div className={`w-4 h-4 rounded-md ${colors[type]} ${!isSelected ? 'opacity-40' : ''}`} />
                       <span className="text-xs font-semibold capitalize tracking-tight">{type}</span>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
+
 
               <div className="flex items-center justify-between pt-4 border-t border-gray-100">
                 <span className="text-[11px] text-gray-400 font-medium flex items-center gap-1">

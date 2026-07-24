@@ -17,6 +17,18 @@ services:
       timeout: 5s
       retries: 10
 
+  ai_services:
+    build:
+      context: ./Ai_services
+      dockerfile: Dockerfile
+    container_name: green_pulse_ai_services
+    restart: always
+    volumes:
+      - ./Ai_services:/app
+      - ai_venv:/usr/local/lib/python3.12
+    ports:
+      - "8001:8001"
+
   backend:
     build:
       context: ./Backend
@@ -32,11 +44,14 @@ services:
     env_file:
       - ./Backend/.env
     environment:
-      # Override DB_HOST so backend reaches the db container, not localhost
+      # Override DB_HOST and AI_SERVER_URL so backend reaches container services
       - DB_HOST=db
+      - AI_SERVER_URL=http://ai_services:8001/detect
     depends_on:
       db:
         condition: service_healthy
+      ai_services:
+        condition: service_started
 
   frontend:
     build:
@@ -56,3 +71,4 @@ services:
 volumes:
   postgres_data:
   backend_venv:
+  ai_venv:

@@ -7,6 +7,8 @@ from PIL import Image
 from dotenv import load_dotenv
 import io
 import os
+import base64
+import cv2
 
 # Load environment variables
 load_dotenv()
@@ -155,29 +157,41 @@ async def detect_waste(file: UploadFile = File(...)):
             reverse = True
         )
 
+        # ── GENERATE BOUNDED ANNOTATED IMAGE ───
+        annotated_image_base64 = None
+        if results and len(results) > 0:
+            annotated_frame = results[0].plot()
+            rgb_frame = cv2.cvtColor(annotated_frame, cv2.COLOR_BGR2RGB)
+            pil_img = Image.fromarray(rgb_frame)
+            buffered = io.BytesIO()
+            pil_img.save(buffered, format="JPEG")
+            annotated_image_base64 = "data:image/jpeg;base64," + base64.b64encode(buffered.getvalue()).decode("utf-8")
+
         # ── NO WASTE DETECTED ──────────────────────
         if not detections:
             return {
-                "status":       "no_waste_detected",
-                "message":      "No waste found in image",
-                "waste_type":   None,
-                "category":     None,
-                "confidence":   0,
-                "needs_review": True,
-                "detections":   []
+                "status":                 "no_waste_detected",
+                "message":                "No waste found in image",
+                "waste_type":             None,
+                "category":               None,
+                "confidence":             0,
+                "needs_review":           True,
+                "detections":             [],
+                "annotated_image_base64": annotated_image_base64
             }
 
         # ── RETURN BEST DETECTION ──────────────────
         best = detections[0]
 
         return {
-            "status":       "success",
-            "waste_type":   best["waste_type"],
-            "category":     best["category"],
-            "confidence":   best["confidence"],
-            "needs_review": best["confidence"] < 60,
-            "detections":   detections,
-            "total_found":  len(detections)
+            "status":                 "success",
+            "waste_type":             best["waste_type"],
+            "category":               best["category"],
+            "confidence":             best["confidence"],
+            "needs_review":           best["confidence"] < 60,
+            "detections":             detections,
+            "total_found":            len(detections),
+            "annotated_image_base64": annotated_image_base64
         }
 
     except Exception as e:

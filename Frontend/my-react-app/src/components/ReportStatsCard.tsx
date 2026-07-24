@@ -1,6 +1,6 @@
 import React from 'react';
 import { FileText, TrendingUp, Award, CheckCircle2 } from 'lucide-react';
-import { ReportStats } from '../types/citizen';
+import type { ReportStats } from '../types/citizen';
 
 interface ReportStatsCardProps {
   stats: ReportStats;

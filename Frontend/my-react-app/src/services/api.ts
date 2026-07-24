@@ -9,6 +9,7 @@ export interface WasteReport {
   citizen_name: string;
   citizen_email: string;
   photo_url: string;
+  bounded_photo_url?: string;
   latitude: number;
   longitude: number;
   waste_type: string;
@@ -33,6 +34,9 @@ export interface SubmitReportResponse {
   success: boolean;
   message: string;
   report: WasteReport;
+  report_id?: number;
+  waste_type?: string;
+  is_duplicate?: boolean;
 }
 
 export interface HeatmapPoint {

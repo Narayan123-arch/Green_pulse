@@ -1,6 +1,9 @@
+import os
+import requests
 import cloudinary.uploader
 from math import radians, sin, cos, sqrt, atan2
 from django.utils import timezone
+from django.conf import settings
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
@@ -29,7 +32,7 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 def submit_report(request):
     """
     POST /api/reports/submit/
-    Submit a new report: Upload to Cloudinary and save to DB.
+    Submit a new report: Run AI classification, upload to Cloudinary and save to DB.
     """
     photo = request.FILES.get("photo")
     latitude = request.data.get("latitude")
@@ -50,13 +53,52 @@ def submit_report(request):
         return Response({"error": "Invalid latitude or longitude"}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        # 1. Upload photo to Cloudinary
+        # 1. Call AI Service for Waste Classification & Bounded Picture
+        ai_url = getattr(settings, 'AI_SERVER_URL', os.getenv('AI_SERVER_URL', 'http://localhost:8001/detect'))
+        waste_type = "UNKNOWN"
+        category = "irrecyclable"
+        confidence = 0.0
+        needs_review = True
+        bounded_photo_url = None
+
+        try:
+            photo.seek(0)
+            photo_bytes = photo.read()
+            photo.seek(0)
+
+            ai_response = requests.post(
+                ai_url,
+                files={"file": (photo.name, photo_bytes, photo.content_type)},
+                timeout=10
+            )
+
+            if ai_response.status_code == 200:
+                ai_data = ai_response.json()
+                waste_type = ai_data.get("waste_type") or "UNKNOWN"
+                category = ai_data.get("category") or "irrecyclable"
+                confidence = float(ai_data.get("confidence") or 0.0)
+                needs_review = True
+
+                annotated_base64 = ai_data.get("annotated_image_base64")
+                if annotated_base64:
+                    try:
+                        bounded_upload = cloudinary.uploader.upload(annotated_base64)
+                        bounded_photo_url = bounded_upload.get("secure_url")
+                    except Exception as cloud_err:
+                        print("Cloudinary bounded image upload failed, falling back to base64 string:", cloud_err)
+                        bounded_photo_url = annotated_base64
+        except Exception as ai_err:
+            print("AI Service call failed (proceeding with fallback):", ai_err)
+
+        # 2. Upload original photo to Cloudinary
+        photo.seek(0)
         upload_result = cloudinary.uploader.upload(photo)
         photo_url = upload_result.get("secure_url")
 
-        # 2. Spatial deduplication check
-        # NOTE: Deduplication is disabled during development so multiple test reports 
-        # using the same browser location create separate database rows.
+        if not bounded_photo_url:
+            bounded_photo_url = photo_url
+
+        # 3. Spatial deduplication check
         ENABLE_DEDUPLICATION = False
 
         if ENABLE_DEDUPLICATION:
@@ -81,12 +123,17 @@ def submit_report(request):
                         "report": serializer.data
                     }, status=status.HTTP_200_OK)
 
-        # 3. Create new report and link to authenticated citizen
+        # 4. Create new report and link to authenticated citizen
         report = WasteReport.objects.create(
             citizen=request.user,
             photo_url=photo_url,
+            bounded_photo_url=bounded_photo_url,
             latitude=latitude,
             longitude=longitude,
+            waste_type=waste_type,
+            category=category,
+            confidence=confidence,
+            needs_review=needs_review,
             description=description,
             status="reported"
         )
@@ -101,6 +148,7 @@ def submit_report(request):
 
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 
 @api_view(['GET'])
@@ -180,6 +228,7 @@ def update_status(request, report_id):
         return Response({"error": f"Invalid status. Must be one of {valid_statuses}"}, status=status.HTTP_400_BAD_REQUEST)
 
     report.status = new_status
+    report.needs_review = False
     if new_status == "resolved":
         report.resolved_at = timezone.now()
     report.save()

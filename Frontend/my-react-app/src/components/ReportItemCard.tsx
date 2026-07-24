@@ -1,6 +1,6 @@
 import React from 'react';
 import { Eye, Image as ImageIcon, MapPin, Clock } from 'lucide-react';
-import { WasteReport } from '../services/api';
+import type { WasteReport } from '../services/api';
 import { STATUS_STYLES, WASTE_EMOJI } from '../constants/citizen';
 
 interface ReportItemCardProps {
@@ -48,27 +48,8 @@ export const ReportItemCard: React.FC<ReportItemCardProps> = ({ report, onPrevie
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-gray-500 font-medium mb-2">
-            <div>
-              Type: <span className="text-gray-800 capitalize">{report.waste_type.toLowerCase()}</span>
-            </div>
-            <div>
-              Category: <span className="text-gray-800 capitalize">{report.category}</span>
-            </div>
-            {report.confidence > 0 && (
-              <div className="col-span-2 flex items-center gap-2 mt-1">
-                <span className="text-gray-500">AI:</span>
-                <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      report.confidence > 75 ? 'bg-emerald-500' : report.confidence > 50 ? 'bg-amber-500' : 'bg-red-400'
-                    }`}
-                    style={{ width: `${Math.round(report.confidence)}%` }}
-                  />
-                </div>
-                <span className="text-gray-700 font-bold text-[10px]">{Math.round(report.confidence)}%</span>
-              </div>
-            )}
+          <div className="text-xs text-gray-500 font-medium mb-2">
+            Type: <span className="text-gray-800 capitalize">{report.waste_type.toLowerCase()}</span>
           </div>
 
           {report.description && (

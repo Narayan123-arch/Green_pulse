@@ -1,5 +1,3 @@
-import { WasteReport } from '../services/api';
-
 export interface CitizenDashboardProps {
   onSignOut?: () => void;
 }

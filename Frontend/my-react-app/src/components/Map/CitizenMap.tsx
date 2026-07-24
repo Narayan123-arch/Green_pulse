@@ -230,50 +230,6 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
                                             />
                                         )}
 
-                                        {/* Info grid */}
-                                        <div style={{
-                                            display: "grid",
-                                            gridTemplateColumns: "1fr 1fr",
-                                            gap: "6px",
-                                            background: "#F9FAFB",
-                                            borderRadius: "8px",
-                                            padding: "8px",
-                                            marginBottom: "8px",
-                                        }}>
-                                            <div>
-                                                <div style={{ fontSize: "9px", color: "#9CA3AF", fontWeight: 600, textTransform: "uppercase" }}>Waste Type</div>
-                                                <div style={{ fontSize: "11px", color: "#111827", fontWeight: 700, textTransform: "capitalize", marginTop: "2px" }}>
-                                                    {report.waste_type?.toLowerCase()}
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <div style={{ fontSize: "9px", color: "#9CA3AF", fontWeight: 600, textTransform: "uppercase" }}>Category</div>
-                                                <div style={{ fontSize: "11px", color: "#111827", fontWeight: 700, textTransform: "capitalize", marginTop: "2px" }}>
-                                                    {report.category}
-                                                </div>
-                                            </div>
-                                            {report.confidence > 0 && (
-                                                <div style={{ gridColumn: "1 / -1" }}>
-                                                    <div style={{ fontSize: "9px", color: "#9CA3AF", fontWeight: 600, textTransform: "uppercase" }}>AI Confidence</div>
-                                                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "4px" }}>
-                                                        <div style={{
-                                                            flex: 1, height: "5px", borderRadius: "4px",
-                                                            background: "#E5E7EB", overflow: "hidden"
-                                                        }}>
-                                                            <div style={{
-                                                                height: "100%",
-                                                                width: `${Math.round(report.confidence)}%`,
-                                                                background: report.confidence > 75 ? "#10B981" : report.confidence > 50 ? "#F59E0B" : "#EF4444",
-                                                                borderRadius: "4px",
-                                                            }}></div>
-                                                        </div>
-                                                        <span style={{ fontSize: "10px", fontWeight: 700, color: "#374151" }}>
-                                                            {Math.round(report.confidence)}%
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
 
                                         {/* Location */}
                                         <div style={{ fontSize: "10px", color: "#9CA3AF", textAlign: "center" }}>

@@ -1,4 +1,4 @@
-import React, { RefObject } from 'react';
+import React, { type RefObject } from 'react';
 import { Camera, Upload, MapPin, RefreshCw, Sparkles, X, CheckCircle2, AlertCircle, Image as ImageIcon } from 'lucide-react';
 import { HOW_IT_WORKS_STEPS } from '../constants/citizen';
 
@@ -13,14 +13,15 @@ interface ReportWasteFormProps {
   isSubmitting: boolean;
   submitError: string | null;
   submitSuccess: string | null;
-  fileInputRef: RefObject<HTMLInputElement>;
-  cameraInputRef: RefObject<HTMLInputElement>;
+  fileInputRef: RefObject<HTMLInputElement | null>;
+  cameraInputRef: RefObject<HTMLInputElement | null>;
   onLocationDetailsChange: (val: string) => void;
   onDetectLocation: () => void;
   onLocationSelect?: (lat: number, lng: number) => void;
   onClearPhoto: () => void;
   onSubmit: (e: React.FormEvent) => void;
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onOpenCamera?: () => void;
 }
 
 export const ReportWasteForm: React.FC<ReportWasteFormProps> = ({
@@ -40,6 +41,7 @@ export const ReportWasteForm: React.FC<ReportWasteFormProps> = ({
   onDetectLocation,
   onClearPhoto,
   onSubmit,
+  onOpenCamera,
 }) => {
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm">
@@ -64,7 +66,7 @@ export const ReportWasteForm: React.FC<ReportWasteFormProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <button
               type="button"
-              onClick={() => cameraInputRef.current?.click()}
+              onClick={() => (onOpenCamera ? onOpenCamera() : cameraInputRef.current?.click())}
               className="border-2 border-dashed border-emerald-200 hover:border-emerald-400 rounded-xl py-10 flex flex-col items-center gap-2.5 bg-emerald-50/30 hover:bg-emerald-50/60 transition-all cursor-pointer group"
             >
               <div className="w-11 h-11 bg-white shadow border border-emerald-100 rounded-xl flex items-center justify-center text-emerald-400 group-hover:text-emerald-600 transition-colors">
@@ -163,7 +165,7 @@ export const ReportWasteForm: React.FC<ReportWasteFormProps> = ({
       <div className="mt-6 pt-6 border-t border-gray-50">
         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-4">How it works</p>
         <ol className="space-y-3">
-          {HOW_IT_WORKS_STEPS.map((step, i) => (
+          {HOW_IT_WORKS_STEPS.map((step: string, i: number) => (
             <li key={i} className="flex items-center gap-3 text-xs font-semibold text-gray-600">
               <div className="w-6 h-6 rounded-full bg-emerald-500 text-white font-extrabold flex items-center justify-center text-[11px] shrink-0">
                 {i + 1}

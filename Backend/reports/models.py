@@ -35,6 +35,7 @@ class WasteReport(models.Model):
 
     # Photo stored in Cloudinary
     photo_url = models.URLField(max_length=500)
+    bounded_photo_url = models.TextField(blank=True, null=True)
 
     # GPS Location
     latitude  = models.FloatField()
@@ -44,7 +45,7 @@ class WasteReport(models.Model):
     waste_type   = models.CharField(max_length=20, choices=WASTE_TYPES, default="UNKNOWN")
     category     = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="irrecyclable")
     confidence   = models.FloatField(default=0)
-    needs_review = models.BooleanField(default=False)
+    needs_review = models.BooleanField(default=True)
 
     # Report info
     description   = models.TextField(blank=True)

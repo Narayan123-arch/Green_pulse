@@ -18,6 +18,7 @@ class WasteReportSerializer(serializers.ModelSerializer):
             "citizen_name",
             "citizen_email",
             "photo_url",
+            "bounded_photo_url",
             "latitude",
             "longitude",
             "waste_type",
