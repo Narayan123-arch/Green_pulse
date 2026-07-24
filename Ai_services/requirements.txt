@@ -1,7 +1,14 @@
-fastapi
-uvicorn
-ultralytics
-pillow
-python-multipart
-python-dotenv
-opencv-python-headless
+# FastAPI Web Framework & Server
+fastapi>=0.100.0
+uvicorn[standard]>=0.22.0
+python-multipart>=0.0.6
+pydantic>=2.0.0
+
+# AI & Machine Learning / Computer Vision
+ultralytics>=8.0.0
+pillow>=9.5.0
+opencv-python-headless>=4.7.0.72
+numpy>=1.24.0
+
+# Environment & Utilities
+python-dotenv>=1.0.0

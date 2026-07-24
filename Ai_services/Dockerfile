@@ -15,7 +15,10 @@ WORKDIR /app
 # Copy requirements file first to utilize Docker build cache
 COPY requirements.txt .
 
-# Install Python dependencies
+# Install lightweight CPU-only PyTorch & Torchvision (fast & small ~250MB download)
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+# Install remaining Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy the rest of the application code
