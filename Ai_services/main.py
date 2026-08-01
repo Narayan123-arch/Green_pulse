@@ -16,12 +16,11 @@ load_dotenv()
 # ── CREATE APP ────────────────────────────────────
 app = FastAPI(
     title       = "Smart Waste AI Service",
-    description = "Waste classification using YOLOv8",
+    description = "Waste classification using YOLOv8 (best.pt)",
     version     = "1.0.0"
 )
 
 # ── CORS ──────────────────────────────────────────
-# WHY: Allows Django backend to call this service
 app.add_middleware(
     CORSMiddleware,
     allow_origins  = ["*"],
@@ -29,19 +28,20 @@ app.add_middleware(
     allow_headers  = ["*"],
 )
 
-# ── LOAD MODEL ONCE AT STARTUP ────────────────────
-# WHY once: Loading takes 2-3 seconds
-# Loading every request = very slow
+# ── LOAD BEST MODEL ONCE AT STARTUP ──────────────
 MODEL_PATH  = os.getenv("MODEL_PATH", "model/best.pt")
-CONF_THRESH = float(os.getenv("CONFIDENCE_THRESHOLD", "0.40"))
+CONF_THRESH = float(os.getenv("CONFIDENCE_THRESHOLD", "0.35"))
 
 model = None
 
 if os.path.exists(MODEL_PATH):
-    model = YOLO(MODEL_PATH)
-    print(f"✅ Model loaded from {MODEL_PATH}")
+    try:
+        model = YOLO(MODEL_PATH)
+        print(f"✅ Model successfully loaded from {MODEL_PATH}")
+    except Exception as err:
+        print(f"❌ Error loading model from {MODEL_PATH}: {err}")
 else:
-    print(f"❌ Model not found at {MODEL_PATH}")
+    print(f"❌ Model file not found at {MODEL_PATH}")
 
 # ── CLASS CONFIGURATION ───────────────────────────
 CLASS_NAMES = [
@@ -53,7 +53,6 @@ CLASS_NAMES = [
     "PLASTIC"
 ]
 
-# Map each class to a category
 CATEGORY_MAP = {
     "BIODEGRADABLE": "disposable",
     "CARDBOARD":     "recyclable",
@@ -67,10 +66,6 @@ CATEGORY_MAP = {
 
 @app.get("/")
 def root():
-    """
-    Health check endpoint
-    Django calls this to verify AI is running
-    """
     return {
         "service": "Smart Waste AI Service",
         "status":  "running",
@@ -78,72 +73,51 @@ def root():
         "classes": CLASS_NAMES
     }
 
+
 @app.get("/health")
 def health():
-    """
-    Simple health check
-    Returns if service is ready
-    """
     return {
         "status": "healthy" if model else "model not loaded",
         "ready":  model is not None
     }
 
+
 @app.post("/detect")
 async def detect_waste(file: UploadFile = File(...)):
-    """
-    MAIN ENDPOINT
-    
-    Receives: image file
-    Returns:  waste type and confidence
-    
-    This is the ONLY endpoint Django calls
-    """
-
-    # ── VALIDATE FILE ──────────────────────────────
-    # Check it is actually an image
     if not file.content_type.startswith("image/"):
         raise HTTPException(
             status_code = 400,
             detail      = "File must be an image (jpg, png, webp)"
         )
 
-    # Check model is loaded
     if model is None:
         raise HTTPException(
             status_code = 503,
-            detail      = "AI model not loaded. Contact administrator."
+            detail      = "AI model (best.pt) not loaded."
         )
 
     try:
-        # ── READ IMAGE ─────────────────────────────
         image_bytes = await file.read()
-        image       = Image.open(
-                        io.BytesIO(image_bytes)
-                      ).convert("RGB")
+        image_pil   = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
-        # ── RUN YOLO ───────────────────────────────
-        results = model(image, conf=CONF_THRESH)
+        # Run YOLO inference on best.pt
+        results = model(image_pil, conf=CONF_THRESH, verbose=False)
 
-        # ── PROCESS RESULTS ────────────────────────
         detections = []
+        annotated_image_base64 = None
 
-        for result in results:
+        if results and len(results) > 0:
+            result = results[0]
+
             for box in result.boxes:
-                class_id   = int(box.cls[0])
+                cls_id     = int(box.cls[0])
                 confidence = float(box.conf[0])
 
-                # Get class name
-                if class_id < len(CLASS_NAMES):
-                    waste_type = CLASS_NAMES[class_id]
-                else:
-                    waste_type = "UNKNOWN"
+                # Get class name dynamically from model names or fallback
+                raw_name = model.names.get(cls_id, "UNKNOWN")
+                waste_type = str(raw_name).upper()
 
-                # Get category
-                category = CATEGORY_MAP.get(
-                    waste_type,
-                    "irrecyclable"
-                )
+                category = CATEGORY_MAP.get(waste_type, "irrecyclable")
 
                 detections.append({
                     "waste_type":  waste_type,
@@ -151,23 +125,17 @@ async def detect_waste(file: UploadFile = File(...)):
                     "confidence":  round(confidence * 100, 2),
                 })
 
-        # Sort by confidence highest first
-        detections.sort(
-            key     = lambda x: x["confidence"],
-            reverse = True
-        )
+            # Sort highest confidence first
+            detections.sort(key=lambda x: x["confidence"], reverse=True)
 
-        # ── GENERATE BOUNDED ANNOTATED IMAGE ───
-        annotated_image_base64 = None
-        if results and len(results) > 0:
-            annotated_frame = results[0].plot()
+            # Generate annotated plot image
+            annotated_frame = result.plot()
             rgb_frame = cv2.cvtColor(annotated_frame, cv2.COLOR_BGR2RGB)
             pil_img = Image.fromarray(rgb_frame)
             buffered = io.BytesIO()
             pil_img.save(buffered, format="JPEG")
             annotated_image_base64 = "data:image/jpeg;base64," + base64.b64encode(buffered.getvalue()).decode("utf-8")
 
-        # ── NO WASTE DETECTED ──────────────────────
         if not detections:
             return {
                 "status":                 "no_waste_detected",
@@ -180,7 +148,6 @@ async def detect_waste(file: UploadFile = File(...)):
                 "annotated_image_base64": annotated_image_base64
             }
 
-        # ── RETURN BEST DETECTION ──────────────────
         best = detections[0]
 
         return {

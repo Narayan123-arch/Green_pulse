@@ -21,28 +21,13 @@ L.Icon.Default.mergeOptions({
 
 // ── STATUS CONFIG ─────────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, { color: string; bg: string; label: string; emoji: string }> = {
-    reported: { color: "#EF4444", bg: "#FEE2E2", label: "Reported", emoji: "🔴" },
+    reported: { color: "#F43F5E", bg: "#FFE4E6", label: "Reported", emoji: "🔴" },
     acknowledged: { color: "#F59E0B", bg: "#FEF3C7", label: "Acknowledged", emoji: "🟡" },
     in_progress: { color: "#3B82F6", bg: "#DBEAFE", label: "In Progress", emoji: "🔵" },
     resolved: { color: "#10B981", bg: "#D1FAE5", label: "Resolved", emoji: "🟢" },
 };
 
-// ── WASTE TYPE ICONS ──────────────────────────────────────────────────────────
-const WASTE_ICONS: Record<string, string> = {
-    plastic: "🧴",
-    paper: "📄",
-    cardboard: "📦",
-    metal: "🔩",
-    biodegradable: "🌿",
-    glass: "🍶",
-    default: "🗑️",
-};
-
-const getWasteIcon = (wasteType: string) =>
-    WASTE_ICONS[wasteType?.toLowerCase()] || WASTE_ICONS.default;
-
 // ── RECENTER HELPER ────────────────────────────────────────────────────────────
-// Automatically recalculates map bounds so all active report pins fit inside the view
 function RecenterMap({ reports }: { reports: WasteReport[] }) {
     const map = useMap();
 
@@ -62,24 +47,23 @@ function RecenterMap({ reports }: { reports: WasteReport[] }) {
     return null;
 }
 
-// ── CUSTOM MARKER WITH STATUS + WASTE TYPE ────────────────────────────────────
-const createCustomMarker = (status: string, wasteType: string) => {
+// ── CUSTOM STATUS MARKER ────────────────────────────────────
+const createCustomMarker = (status: string) => {
     const cfg = STATUS_CONFIG[status?.toLowerCase()] || STATUS_CONFIG.reported;
-    const icon = getWasteIcon(wasteType);
 
     return L.divIcon({
         className: "",
         html: `
             <div style="
                 position: relative;
-                width: 40px;
-                height: 48px;
+                width: 36px;
+                height: 44px;
                 filter: drop-shadow(0 3px 6px rgba(0,0,0,0.25));
             ">
                 <!-- Pin body -->
                 <div style="
-                    width: 40px;
-                    height: 40px;
+                    width: 36px;
+                    height: 36px;
                     background: ${cfg.color};
                     border-radius: 50% 50% 50% 0;
                     transform: rotate(-45deg);
@@ -87,25 +71,22 @@ const createCustomMarker = (status: string, wasteType: string) => {
                     position: absolute;
                     top: 0; left: 0;
                 "></div>
-                <!-- Waste type emoji inside pin -->
+                <!-- Pin center dot -->
                 <div style="
                     position: absolute;
-                    top: 5px;
-                    left: 5px;
-                    width: 30px;
-                    height: 30px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    font-size: 14px;
-                    line-height: 1;
+                    top: 11px;
+                    left: 11px;
+                    width: 14px;
+                    height: 14px;
+                    background: white;
+                    border-radius: 50%;
                     z-index: 1;
-                ">${icon}</div>
+                "></div>
             </div>
         `,
-        iconSize: [40, 48],
-        iconAnchor: [20, 48],
-        popupAnchor: [0, -50],
+        iconSize: [36, 44],
+        iconAnchor: [18, 44],
+        popupAnchor: [0, -45],
     });
 };
 
@@ -179,14 +160,13 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
                             <Marker
                                 key={report.id}
                                 position={[Number(report.latitude), Number(report.longitude)]}
-                                icon={createCustomMarker(report.status, report.waste_type)}
+                                icon={createCustomMarker(report.status)}
                             >
                                 <Popup minWidth={220}>
                                     <div style={{ fontFamily: "system-ui, sans-serif", padding: "2px" }}>
 
                                         {/* Header */}
                                         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-                                            <span style={{ fontSize: "20px" }}>{getWasteIcon(report.waste_type)}</span>
                                             <div>
                                                 <div style={{ fontWeight: 700, fontSize: "13px", color: "#111827" }}>
                                                     Report #{report.id}
@@ -203,8 +183,8 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
                                                 background: cfg.bg,
                                                 color: cfg.color,
                                                 borderRadius: "20px",
-                                                padding: "2px 8px",
-                                                fontSize: "9px",
+                                                padding: "3px 10px",
+                                                fontSize: "10px",
                                                 fontWeight: 800,
                                                 textTransform: "uppercase",
                                                 letterSpacing: "0.5px",
@@ -218,10 +198,10 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
                                         {report.photo_url && (
                                             <img
                                                 src={report.photo_url}
-                                                alt="Waste"
+                                                alt="Report"
                                                 style={{
                                                     width: "100%",
-                                                    height: "80px",
+                                                    height: "100px",
                                                     objectFit: "cover",
                                                     borderRadius: "8px",
                                                     marginBottom: "10px",
@@ -230,10 +210,9 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
                                             />
                                         )}
 
-
                                         {/* Location */}
-                                        <div style={{ fontSize: "10px", color: "#9CA3AF", textAlign: "center" }}>
-                                            📍 {Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)}
+                                        <div style={{ fontSize: "10px", color: "#6B7280", textAlign: "center", fontWeight: 500 }}>
+                                            📍 GPS: {Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)}
                                         </div>
                                     </div>
                                 </Popup>
@@ -244,21 +223,17 @@ export default function CitizenMap({ reports: propReports }: CitizenMapProps) {
             </div>
 
             {/* Legend */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", padding: "10px 16px", background: "#FAFAFA", borderTop: "1px solid #F3F4F6" }}>
-                {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
-                    <div key={key} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <div style={{
-                            width: "10px", height: "10px", borderRadius: "50%",
-                            background: cfg.color, boxShadow: `0 0 0 2px ${cfg.bg}`
-                        }} />
-                        <span style={{ fontSize: "11px", fontWeight: 600, color: "#4B5563" }}>{cfg.label}</span>
-                    </div>
-                ))}
-                <div style={{ marginLeft: "auto", display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    {Object.entries(WASTE_ICONS).filter(([k]) => k !== "default").map(([type, emoji]) => (
-                        <span key={type} style={{ fontSize: "11px", color: "#6B7280" }} title={type}>
-                            {emoji} <span style={{ textTransform: "capitalize", fontWeight: 600 }}>{type}</span>
-                        </span>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "12px 16px", background: "#FAFAFA", borderTop: "1px solid #F3F4F6" }}>
+                <span style={{ fontSize: "10px", fontWeight: 700, color: "#9CA3AF", textTransform: "uppercase", letterSpacing: "0.5px" }}>Status Progress</span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "16px" }}>
+                    {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+                        <div key={key} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            <div style={{
+                                width: "10px", height: "10px", borderRadius: "50%",
+                                background: cfg.color, boxShadow: `0 0 0 2px ${cfg.bg}`
+                            }} />
+                            <span style={{ fontSize: "11px", fontWeight: 600, color: "#374151" }}>{cfg.label}</span>
+                        </div>
                     ))}
                 </div>
             </div>

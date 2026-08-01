@@ -69,7 +69,7 @@ def submit_report(request):
             ai_response = requests.post(
                 ai_url,
                 files={"file": (photo.name, photo_bytes, photo.content_type)},
-                timeout=10
+                timeout=5
             )
 
             if ai_response.status_code == 200:

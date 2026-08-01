@@ -157,7 +157,7 @@ export const ReportWasteForm: React.FC<ReportWasteFormProps> = ({
           className="w-full py-3 bg-gradient-to-r from-emerald-500 to-emerald-600 disabled:opacity-50 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.99] cursor-pointer"
         >
           <Sparkles className={`w-4 h-4 ${isSubmitting ? 'animate-spin' : ''}`} />
-          {isSubmitting ? 'Uploading & Analyzing…' : 'Submit Report'}
+          {isSubmitting ? 'Uploading & Submitting…' : 'Submit Report'}
         </button>
       </form>
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Leaf, MapPin, AlertCircle, Filter, BarChart2, Sparkles, Camera, X } from 'lucide-react';
+import { Leaf, MapPin, AlertCircle, Filter, BarChart2, Sparkles, Camera, X, CheckCircle2 } from 'lucide-react';
 
 import { getMyReports, submitReport } from '../services/api';
 import type { WasteReport } from '../services/api';
@@ -233,7 +233,6 @@ const handleSubmit = async (e: React.FormEvent) => {
 
     const newReport = res.report;
     const reportId = newReport?.id || res.report_id || '';
-    const wasteType = newReport?.waste_type || res.waste_type || 'Analyzing…';
 
     // 3. OPTIMISTIC UPDATE: Update local reports state immediately!
     // This guarantees your Leaflet map and list render the new pin right away
@@ -251,22 +250,24 @@ const handleSubmit = async (e: React.FormEvent) => {
       await fetchReports();
     }
 
-    // 4. Success UI Feedback
+    // 4. Success UI Feedback & Fast Acknowledgement
     if (res.is_duplicate) {
       setSubmitSuccess(`Nearby report found! Added +1 confirmation (Total: ${newReport?.confirmations || 1}).`);
     } else {
-      setSubmitSuccess(`Report #${reportId} submitted! AI detected: ${wasteType}`);
+      setSubmitSuccess(`Report #${reportId} submitted & acknowledged! Your report is now active.`);
     }
 
-    // Reset form fields
+    // Reset form fields immediately
     setLocationDetails('');
     clearPhoto();
 
-    // 5. Auto-switch to 'my-reports' tab to view the map/list
+    // 5. Instantly transition to 'my-reports' tab so user sees the report pin and progress
+    setActiveTab('my-reports');
+
+    // Automatically hide acknowledgement toast after 5 seconds
     setTimeout(() => {
-      setActiveTab('my-reports');
       setSubmitSuccess(null);
-    }, 2500);
+    }, 5000);
 
   } catch (err: any) {
     console.error("Submission Error:", err);
@@ -342,6 +343,22 @@ const handleSubmit = async (e: React.FormEvent) => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Submission Acknowledgement Banner */}
+      {submitSuccess && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-2xl flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+            <span>{submitSuccess}</span>
+          </div>
+          <button
+            onClick={() => setSubmitSuccess(null)}
+            className="p-1 hover:bg-emerald-100 rounded-lg text-emerald-600 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
