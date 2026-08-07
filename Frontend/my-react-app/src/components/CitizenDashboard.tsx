@@ -264,6 +264,11 @@ const handleSubmit = async (e: React.FormEvent) => {
     // 5. Instantly transition to 'my-reports' tab so user sees the report pin and progress
     setActiveTab('my-reports');
 
+    // Polling background update after AI background thread finishes (~3.5s)
+    setTimeout(() => {
+      fetchReports();
+    }, 3500);
+
     // Automatically hide acknowledgement toast after 5 seconds
     setTimeout(() => {
       setSubmitSuccess(null);

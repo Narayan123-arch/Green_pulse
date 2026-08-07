@@ -49,7 +49,7 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
   const [reports, setReports] = useState<WasteReport[]>([]);
-  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('needs_review');
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
   const [selectedReport, setSelectedReport] = useState<WasteReport | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -449,7 +449,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative flex flex-col border border-gray-100">
             <div className="relative">
               <img
-                src={selectedReport.photo_url}
+                src={selectedReport.bounded_photo_url || selectedReport.photo_url}
                 alt="Inspected context"
                 className="w-full h-64 object-cover"
               />

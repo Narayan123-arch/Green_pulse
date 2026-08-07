@@ -17,7 +17,7 @@ load_dotenv()
 app = FastAPI(
     title       = "Smart Waste AI Service",
     description = "Waste classification using YOLOv8 (best.pt)",
-    version     = "1.0.0"
+    version     = "1.2.0"
 )
 
 # ── CORS ──────────────────────────────────────────
@@ -28,9 +28,9 @@ app.add_middleware(
     allow_headers  = ["*"],
 )
 
-# ── LOAD BEST MODEL ONCE AT STARTUP ──────────────
+# ── LOAD BEST MODEL AT STARTUP ────────────────────
 MODEL_PATH  = os.getenv("MODEL_PATH", "model/best.pt")
-CONF_THRESH = float(os.getenv("CONFIDENCE_THRESHOLD", "0.35"))
+CONF_THRESH = float(os.getenv("CONFIDENCE_THRESHOLD", "0.15"))
 
 model = None
 
@@ -84,12 +84,6 @@ def health():
 
 @app.post("/detect")
 async def detect_waste(file: UploadFile = File(...)):
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(
-            status_code = 400,
-            detail      = "File must be an image (jpg, png, webp)"
-        )
-
     if model is None:
         raise HTTPException(
             status_code = 503,
@@ -98,7 +92,10 @@ async def detect_waste(file: UploadFile = File(...)):
 
     try:
         image_bytes = await file.read()
-        image_pil   = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        if not image_bytes:
+            raise HTTPException(status_code=400, detail="Uploaded photo is empty.")
+
+        image_pil = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
         # Run YOLO inference on best.pt
         results = model(image_pil, conf=CONF_THRESH, verbose=False)
@@ -128,24 +125,25 @@ async def detect_waste(file: UploadFile = File(...)):
             # Sort highest confidence first
             detections.sort(key=lambda x: x["confidence"], reverse=True)
 
-            # Generate annotated plot image
-            annotated_frame = result.plot()
-            rgb_frame = cv2.cvtColor(annotated_frame, cv2.COLOR_BGR2RGB)
-            pil_img = Image.fromarray(rgb_frame)
-            buffered = io.BytesIO()
-            pil_img.save(buffered, format="JPEG")
-            annotated_image_base64 = "data:image/jpeg;base64," + base64.b64encode(buffered.getvalue()).decode("utf-8")
+            # Generate annotated plot image if detections found
+            if len(result.boxes) > 0:
+                annotated_frame = result.plot()
+                rgb_frame = cv2.cvtColor(annotated_frame, cv2.COLOR_BGR2RGB)
+                pil_img = Image.fromarray(rgb_frame)
+                buffered = io.BytesIO()
+                pil_img.save(buffered, format="JPEG")
+                annotated_image_base64 = "data:image/jpeg;base64," + base64.b64encode(buffered.getvalue()).decode("utf-8")
 
         if not detections:
             return {
                 "status":                 "no_waste_detected",
                 "message":                "No waste found in image",
-                "waste_type":             None,
-                "category":               None,
+                "waste_type":             "UNKNOWN",
+                "category":               "irrecyclable",
                 "confidence":             0,
                 "needs_review":           True,
                 "detections":             [],
-                "annotated_image_base64": annotated_image_base64
+                "annotated_image_base64": None
             }
 
         best = detections[0]

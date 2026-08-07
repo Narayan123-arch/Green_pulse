@@ -1,9 +1,11 @@
 import os
+import threading
 import requests
 import cloudinary.uploader
 from math import radians, sin, cos, sqrt, atan2
 from django.utils import timezone
 from django.conf import settings
+from django.db import connection
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
@@ -27,12 +29,59 @@ def calculate_distance(lat1, lon1, lat2, lon2):
     return R * c
 
 
+def _process_ai_in_background(report_id, photo_bytes, photo_name, content_type):
+    """
+    Background worker thread: Calls AI service for detection & uploads annotated image to Cloudinary.
+    Updates WasteReport model asynchronously so user submission endpoint stays fast.
+    """
+    try:
+        ai_url = getattr(settings, 'AI_SERVER_URL', os.getenv('AI_SERVER_URL', 'http://localhost:8001/detect'))
+        ai_response = requests.post(
+            ai_url,
+            files={"file": (photo_name, photo_bytes, content_type)},
+            timeout=15
+        )
+
+        if ai_response.status_code == 200:
+            ai_data = ai_response.json()
+            waste_type = ai_data.get("waste_type") or "UNKNOWN"
+            category = ai_data.get("category") or "irrecyclable"
+            confidence = float(ai_data.get("confidence") or 0.0)
+            needs_review = True
+
+            bounded_photo_url = None
+            annotated_base64 = ai_data.get("annotated_image_base64")
+            if annotated_base64:
+                try:
+                    bounded_upload = cloudinary.uploader.upload(annotated_base64)
+                    bounded_photo_url = bounded_upload.get("secure_url")
+                except Exception as cloud_err:
+                    print("Cloudinary bounded image upload failed, fallback to base64:", cloud_err)
+                    bounded_photo_url = annotated_base64
+
+            report = WasteReport.objects.get(id=report_id)
+            report.waste_type = waste_type
+            report.category = category
+            report.confidence = confidence
+            report.needs_review = needs_review
+            if bounded_photo_url:
+                report.bounded_photo_url = bounded_photo_url
+            report.save()
+            print(f"✅ Background AI classification complete for Report #{report_id}: {waste_type} ({category})")
+        else:
+            print(f"⚠️ Background AI service returned status {ai_response.status_code} for Report #{report_id}")
+    except Exception as err:
+        print(f"❌ Background AI processing failed for Report #{report_id}:", err)
+    finally:
+        connection.close()
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def submit_report(request):
     """
     POST /api/reports/submit/
-    Submit a new report: Run AI classification, upload to Cloudinary and save to DB.
+    Submit a new report: Upload photo, save to DB, spawn background AI task, return instant acknowledgment.
     """
     photo = request.FILES.get("photo")
     latitude = request.data.get("latitude")
@@ -53,52 +102,19 @@ def submit_report(request):
         return Response({"error": "Invalid latitude or longitude"}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        # 1. Call AI Service for Waste Classification & Bounded Picture
-        ai_url = getattr(settings, 'AI_SERVER_URL', os.getenv('AI_SERVER_URL', 'http://localhost:8001/detect'))
-        waste_type = "UNKNOWN"
-        category = "irrecyclable"
-        confidence = 0.0
-        needs_review = True
-        bounded_photo_url = None
-
-        try:
-            photo.seek(0)
-            photo_bytes = photo.read()
-            photo.seek(0)
-
-            ai_response = requests.post(
-                ai_url,
-                files={"file": (photo.name, photo_bytes, photo.content_type)},
-                timeout=5
-            )
-
-            if ai_response.status_code == 200:
-                ai_data = ai_response.json()
-                waste_type = ai_data.get("waste_type") or "UNKNOWN"
-                category = ai_data.get("category") or "irrecyclable"
-                confidence = float(ai_data.get("confidence") or 0.0)
-                needs_review = True
-
-                annotated_base64 = ai_data.get("annotated_image_base64")
-                if annotated_base64:
-                    try:
-                        bounded_upload = cloudinary.uploader.upload(annotated_base64)
-                        bounded_photo_url = bounded_upload.get("secure_url")
-                    except Exception as cloud_err:
-                        print("Cloudinary bounded image upload failed, falling back to base64 string:", cloud_err)
-                        bounded_photo_url = annotated_base64
-        except Exception as ai_err:
-            print("AI Service call failed (proceeding with fallback):", ai_err)
-
-        # 2. Upload original photo to Cloudinary
+        # Read photo bytes for background AI processing before file stream closes
         photo.seek(0)
+        photo_bytes = photo.read()
+        photo.seek(0)
+
+        photo_name = getattr(photo, 'name', 'photo.jpg')
+        content_type = getattr(photo, 'content_type', 'image/jpeg')
+
+        # 1. Upload original photo to Cloudinary
         upload_result = cloudinary.uploader.upload(photo)
         photo_url = upload_result.get("secure_url")
 
-        if not bounded_photo_url:
-            bounded_photo_url = photo_url
-
-        # 3. Spatial deduplication check
+        # 2. Spatial deduplication check (if enabled)
         ENABLE_DEDUPLICATION = False
 
         if ENABLE_DEDUPLICATION:
@@ -120,30 +136,47 @@ def submit_report(request):
                         "success": True,
                         "is_duplicate": True,
                         "message": "Report already exists nearby. Confirmation added.",
-                        "report": serializer.data
+                        "report": serializer.data,
+                        "report_id": report.id,
+                        "photo_url": report.photo_url,
+                        "waste_type": report.waste_type,
+                        "category": report.category
                     }, status=status.HTTP_200_OK)
 
-        # 4. Create new report and link to authenticated citizen
+        # 3. Create new report immediately with initial defaults
         report = WasteReport.objects.create(
             citizen=request.user,
             photo_url=photo_url,
-            bounded_photo_url=bounded_photo_url,
+            bounded_photo_url=photo_url,
             latitude=latitude,
             longitude=longitude,
-            waste_type=waste_type,
-            category=category,
-            confidence=confidence,
-            needs_review=needs_review,
+            waste_type="UNKNOWN",
+            category="irrecyclable",
+            confidence=0.0,
+            needs_review=True,
             description=description,
             status="reported"
         )
 
+        # 4. Dispatch background thread for AI model inference & bounding box generation
+        ai_thread = threading.Thread(
+            target=_process_ai_in_background,
+            args=(report.id, photo_bytes, photo_name, content_type),
+            daemon=True
+        )
+        ai_thread.start()
+
+        # 5. Return fast acknowledgement response immediately
         serializer = WasteReportSerializer(report)
         return Response({
             "success": True,
             "is_duplicate": False,
             "message": "Report submitted successfully",
-            "report": serializer.data
+            "report": serializer.data,
+            "report_id": report.id,
+            "photo_url": report.photo_url,
+            "waste_type": report.waste_type,
+            "category": report.category
         }, status=status.HTTP_201_CREATED)
 
     except Exception as e:
@@ -214,7 +247,7 @@ def get_heatmap(request):
 def update_status(request, report_id):
     """
     PATCH /api/reports/update-status/<report_id>/
-    Updates report status ('reported', 'acknowledged', 'in_progress', 'resolved').
+    Updates report status ('reported', 'acknowledged', 'in_progress', 'resolved') or waste_type.
     """
     try:
         report = WasteReport.objects.get(id=report_id)
@@ -224,18 +257,33 @@ def update_status(request, report_id):
     new_status = request.data.get("status")
     valid_statuses = ["reported", "acknowledged", "in_progress", "resolved"]
 
-    if not new_status or new_status not in valid_statuses:
-        return Response({"error": f"Invalid status. Must be one of {valid_statuses}"}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status:
+        if new_status not in valid_statuses:
+            return Response({"error": f"Invalid status. Must be one of {valid_statuses}"}, status=status.HTTP_400_BAD_REQUEST)
+        report.status = new_status
+        report.needs_review = False
+        if new_status == "resolved":
+            report.resolved_at = timezone.now()
 
-    report.status = new_status
-    report.needs_review = False
-    if new_status == "resolved":
-        report.resolved_at = timezone.now()
+    new_waste_type = request.data.get("waste_type")
+    if new_waste_type:
+        report.waste_type = new_waste_type.upper()
+        cat_map = {
+            "BIODEGRADABLE": "disposable",
+            "CARDBOARD":     "recyclable",
+            "GLASS":         "recyclable",
+            "METAL":         "recyclable",
+            "PAPER":         "recyclable",
+            "PLASTIC":       "recyclable",
+        }
+        report.category = cat_map.get(report.waste_type, "irrecyclable")
+        report.needs_review = False
+
     report.save()
 
     serializer = WasteReportSerializer(report)
     return Response({
         "success": True,
-        "message": f"Report #{report.id} updated to '{new_status}'",
+        "message": f"Report #{report.id} updated successfully",
         "report": serializer.data
     }, status=status.HTTP_200_OK)
