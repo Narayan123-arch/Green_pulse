@@ -81,9 +81,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
 #     email=serializers.EmailField
 
 
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError as DjangoValidationError
+
+
 class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
     """
-    Custom SimpleJWT serializer to accept either username or email as the credential.
+    Custom SimpleJWT serializer to accept either username or email as the credential,
+    with email format validation.
     """
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -91,15 +96,24 @@ class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
         self.fields['email'] = serializers.CharField(required=False, write_only=True)
 
     def validate(self, attrs):
-        username = attrs.get(self.username_field)
-        email = attrs.get('email')
+        username_or_email = attrs.get(self.username_field) or attrs.get('email')
 
-        if email and not username:
-            attrs[self.username_field] = email
-            attrs.pop('email', None)
-        elif not username and not email:
+        if not username_or_email:
             raise serializers.ValidationError(
                 "Either username or email is required."
             )
+
+        # Validate email format if input contains '@' or email field is provided
+        if '@' in username_or_email or attrs.get('email'):
+            try:
+                validate_email(username_or_email)
+            except DjangoValidationError:
+                raise serializers.ValidationError({
+                    "detail": "Please enter a valid email address."
+                })
+
+        if attrs.get('email') and not attrs.get(self.username_field):
+            attrs[self.username_field] = attrs['email']
+            attrs.pop('email', None)
 
         return super().validate(attrs)

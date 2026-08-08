@@ -170,7 +170,12 @@ export async function registerUser(
   return data;
 }
 
-export async function loginWithGoogle(payload: { id_token?: string; email?: string; name?: string }): Promise<{ access: string; refresh: string }> {
+export async function loginWithGoogle(payload: {
+  id_token?: string;
+  email?: string;
+  name?: string;
+  otp?: string;
+}): Promise<{ requires_verification?: boolean; email?: string; access?: string; refresh?: string }> {
   const baseUrl = await getApiBaseUrl();
   const response = await fetch(`${baseUrl}/google/`, {
     method: 'POST',
@@ -181,8 +186,17 @@ export async function loginWithGoogle(payload: { id_token?: string; email?: stri
   });
 
   const data = await response.json();
-  if (!response.ok || !data.tokens) {
-    throw new Error(data.error || 'Google authentication failed');
+
+  if (!response.ok) {
+    throw new Error(data.error || data.detail || 'Google authentication failed');
+  }
+
+  if (data.requires_verification) {
+    return { requires_verification: true, email: data.email || payload.email };
+  }
+
+  if (!data.tokens) {
+    throw new Error('Google authentication response invalid');
   }
 
   const { access, refresh } = data.tokens;

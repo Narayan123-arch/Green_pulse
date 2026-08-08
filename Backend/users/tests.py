@@ -31,17 +31,26 @@ class AuthenticationAPITests(TestCase):
         }
         mock_get.return_value = mock_resp
 
+        # Step 1: Initial Google Sign-In request (without OTP) -> should require verification
         response = self.client.post("/api/google/", {"id_token": f"mock_id_token_{new_email}"})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # The backend returns tokens inside a nested 'tokens' dict during google login:
-        # e.g., response.data["tokens"]["access"] and response.data["tokens"]["refresh"]
-        self.assertIn("tokens", response.data)
-        self.assertIn("access", response.data["tokens"])
-        self.assertIn("refresh", response.data["tokens"])
-        self.assertEqual(response.data["user"]["email"], new_email)
-        
-        # Verify user was created in DB
-        self.assertTrue(User.objects.filter(email=new_email).exists())
+        self.assertTrue(response.data.get("requires_verification"))
+        self.assertEqual(response.data.get("email"), new_email)
+
+        # Retrieve generated OTP from DB
+        user = User.objects.get(email=new_email)
+        otp_record = PasswordResetOTP.objects.filter(user=user, is_used=False).first()
+        self.assertIsNotNone(otp_record)
+
+        # Step 2: Confirm OTP
+        confirm_response = self.client.post("/api/google/", {
+            "email": new_email,
+            "otp": otp_record.otp
+        })
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
+        self.assertIn("tokens", confirm_response.data)
+        self.assertIn("access", confirm_response.data["tokens"])
+        self.assertEqual(confirm_response.data["user"]["email"], new_email)
 
     @patch('users.views.requests.get')
     def test_google_login_mock_existing_user(self, mock_get):
@@ -54,9 +63,19 @@ class AuthenticationAPITests(TestCase):
         }
         mock_get.return_value = mock_resp
 
+        # Step 1: Initiate
         response = self.client.post("/api/google/", {"id_token": f"mock_id_token_{self.user_email}"})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["user"]["username"], self.username)
+        self.assertTrue(response.data.get("requires_verification"))
+
+        # Step 2: Confirm with valid OTP
+        otp_record = PasswordResetOTP.objects.filter(user=self.user, is_used=False).first()
+        confirm_response = self.client.post("/api/google/", {
+            "email": self.user_email,
+            "otp": otp_record.otp
+        })
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(confirm_response.data["user"]["username"], self.username)
 
     def test_forgot_password_success(self):
         response = self.client.post("/api/forgot-password/", {"email": self.user_email})
@@ -118,3 +137,19 @@ class AuthenticationAPITests(TestCase):
             "new_password_confirm": "newpassword123"
         })
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_with_valid_email(self):
+        response = self.client.post("/api/login/", {
+            "username": self.user_email,
+            "password": "oldpassword123"
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data)
+
+    def test_login_with_invalid_email_format(self):
+        response = self.client.post("/api/login/", {
+            "username": "invalid-email@",
+            "password": "oldpassword123"
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Please enter a valid email address", str(response.data))

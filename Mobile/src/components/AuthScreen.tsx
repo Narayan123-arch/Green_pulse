@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,6 +10,10 @@ import {
   Image,
   Alert,
   ActivityIndicator,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -46,6 +50,12 @@ export default function AuthScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // Google Modal States
+  const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const [googleStep, setGoogleStep] = useState<'email' | 'otp'>('email');
+  const [googleEmail, setGoogleEmail] = useState('');
+  const [googleOtp, setGoogleOtp] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
 
   // Form state
@@ -54,9 +64,32 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
+  // Ensure back button always returns to landing page
+  useEffect(() => {
+    const backAction = () => {
+      router.replace('/');
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      backAction
+    );
+
+    return () => backHandler.remove();
+  }, [router]);
+
   const handleSubmit = async () => {
-    if (!email || !password) {
-      Alert.alert('Validation Error', 'Please enter email and password.');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const cleanInput = email.trim();
+
+    if (!cleanInput || !password) {
+      Alert.alert('Validation Error', 'Please enter email/username and password.');
+      return;
+    }
+
+    if (cleanInput.includes('@') && !emailRegex.test(cleanInput)) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address (e.g. name@example.com).');
       return;
     }
 
@@ -80,71 +113,105 @@ export default function AuthScreen() {
       if (isSignUp) {
         // Register user with Django Backend
         await registerUser(name, email, password, confirmPassword, 'citizen');
-        // Auto login after registration
-        await loginUser(email, password);
+        setLoading(false);
+        setIsSignUp(false);
+        setPassword('');
+        setConfirmPassword('');
+        Alert.alert(
+          'Registration Successful',
+          'Your account has been created successfully! Please sign in with your credentials.'
+        );
       } else {
         // Login existing user
         await loginUser(email, password);
+        setLoading(false);
+        router.replace('/cit');
       }
-
-      setLoading(false);
-      router.replace('/cit');
     } catch (error: any) {
       setLoading(false);
       Alert.alert('Authentication Failed', error?.message || 'Something went wrong. Please check your connection.');
     }
   };
 
-  const handleGoogleAuth = async () => {
+  const handleGoogleAuth = () => {
+    setGoogleEmail(email && email.includes('@') ? email.trim() : '');
+    setGoogleOtp('');
+    setGoogleStep('email');
+    setShowGoogleModal(true);
+  };
+
+  const handleGoogleEmailSubmit = async () => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const trimmed = googleEmail.trim();
+    if (!trimmed || !emailRegex.test(trimmed)) {
+      Alert.alert('Invalid Email', 'Please enter a valid Google email address.');
+      return;
+    }
+
     setGoogleLoading(true);
     try {
-      Alert.prompt(
-        'Google Authentication',
-        'Enter your Google account email address:',
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => setGoogleLoading(false) },
-          {
-            text: 'Continue',
-            onPress: async (enteredValue) => {
-              if (enteredValue && enteredValue.trim()) {
-                try {
-                  const input = enteredValue.trim();
-                  // Check if it's an email or id_token
-                  const payload = input.includes('@')
-                    ? { email: input, name: name || input.split('@')[0] }
-                    : { id_token: input };
+      const payload = {
+        email: trimmed,
+        id_token: `mock_id_token_${trimmed}`,
+        name: name || trimmed.split('@')[0]
+      };
 
-                  await loginWithGoogle(payload);
-                  setGoogleLoading(false);
-                  router.replace('/cit');
-                } catch (err: any) {
-                  setGoogleLoading(false);
-                  Alert.alert('Google Sign-In Failed', err?.message || 'Failed to authenticate with Google.');
-                }
-              } else {
-                setGoogleLoading(false);
-              }
-            },
-          },
-        ],
-        'plain-text',
-        email || ''
-      );
+      const result = await loginWithGoogle(payload);
+      if (result.requires_verification) {
+        setGoogleLoading(false);
+        setGoogleEmail(result.email || trimmed);
+        setGoogleStep('otp');
+      } else {
+        setGoogleLoading(false);
+        setShowGoogleModal(false);
+        router.replace('/cit');
+      }
     } catch (err: any) {
       setGoogleLoading(false);
-      Alert.alert('Google Auth Error', err?.message || 'Failed to initiate Google authentication.');
+      Alert.alert('Google Sign-In Failed', err?.message || 'Failed to authenticate with Google.');
+    }
+  };
+
+  const handleGoogleOtpSubmit = async () => {
+    const trimmedOtp = googleOtp.trim();
+    if (!trimmedOtp || trimmedOtp.length !== 6) {
+      Alert.alert('Invalid Code', 'Please enter the 6-digit verification code.');
+      return;
+    }
+
+    setGoogleLoading(true);
+    try {
+      await loginWithGoogle({
+        email: googleEmail.trim(),
+        otp: trimmedOtp
+      });
+      setGoogleLoading(false);
+      setShowGoogleModal(false);
+      router.replace('/cit');
+    } catch (err: any) {
+      setGoogleLoading(false);
+      Alert.alert('Verification Failed', err?.message || 'Invalid verification code. Please try again.');
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#030712" />
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
 
         {/* Back Button */}
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={() => router.replace('/')}
           activeOpacity={0.8}
         >
           <ArrowLeft size={20} color="#94A3B8" />
@@ -213,12 +280,12 @@ export default function AuthScreen() {
           )}
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email Address</Text>
+            <Text style={styles.label}>{isSignUp ? 'Email Address' : 'Email or Username'}</Text>
             <View style={styles.inputWrapper}>
               <Mail size={18} color="#64748B" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="name@example.com"
+                placeholder={isSignUp ? "name@example.com" : "name@example.com or username"}
                 placeholderTextColor="#475569"
                 keyboardType="email-address"
                 autoCapitalize="none"
@@ -243,11 +310,13 @@ export default function AuthScreen() {
               <TouchableOpacity
                 onPress={() => setShowPassword(!showPassword)}
                 style={styles.eyeIcon}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                activeOpacity={0.7}
               >
                 {showPassword ? (
-                  <EyeOff size={18} color="#64748B" />
+                  <Eye size={20} color="#10B981" />
                 ) : (
-                  <Eye size={18} color="#64748B" />
+                  <EyeOff size={20} color="#64748B" />
                 )}
               </TouchableOpacity>
             </View>
@@ -269,11 +338,13 @@ export default function AuthScreen() {
                 <TouchableOpacity
                   onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                   style={styles.eyeIcon}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  activeOpacity={0.7}
                 >
                   {showConfirmPassword ? (
-                    <EyeOff size={18} color="#64748B" />
+                    <Eye size={20} color="#10B981" />
                   ) : (
-                    <Eye size={18} color="#64748B" />
+                    <EyeOff size={20} color="#64748B" />
                   )}
                 </TouchableOpacity>
               </View>
@@ -309,7 +380,111 @@ export default function AuthScreen() {
           </TouchableOpacity>
         </View>
 
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Google Sign-In Modal */}
+      <Modal
+        visible={showGoogleModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setShowGoogleModal(false);
+          setGoogleLoading(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderTitle}>
+                <GoogleLogo />
+                <Text style={styles.modalTitle}>Sign in with Google</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowGoogleModal(false);
+                  setGoogleLoading(false);
+                }}
+                style={styles.modalCloseButton}
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {googleStep === 'email' ? (
+              <View style={styles.modalBody}>
+                <Text style={styles.modalSubtitle}>
+                  Enter your Google email address to continue to SafaCity:
+                </Text>
+                <View style={styles.inputWrapper}>
+                  <Mail size={18} color="#64748B" style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="you@gmail.com"
+                    placeholderTextColor="#475569"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoFocus
+                    value={googleEmail}
+                    onChangeText={setGoogleEmail}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={styles.submitButton}
+                  onPress={handleGoogleEmailSubmit}
+                  disabled={googleLoading}
+                >
+                  {googleLoading ? (
+                    <ActivityIndicator color="#030712" />
+                  ) : (
+                    <Text style={styles.submitButtonText}>Continue</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.modalBody}>
+                <Text style={styles.modalSubtitle}>
+                  Enter 6-digit confirmation code sent to{' '}
+                  <Text style={{ color: '#10B981', fontWeight: '700' }}>{googleEmail}</Text>:
+                </Text>
+                <View style={styles.inputWrapper}>
+                  <Lock size={18} color="#64748B" style={styles.inputIcon} />
+                  <TextInput
+                    style={[styles.input, { letterSpacing: 6, fontSize: 18, fontWeight: '700' }]}
+                    placeholder="123456"
+                    placeholderTextColor="#475569"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    autoFocus
+                    value={googleOtp}
+                    onChangeText={setGoogleOtp}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={styles.submitButton}
+                  onPress={handleGoogleOtpSubmit}
+                  disabled={googleLoading}
+                >
+                  {googleLoading ? (
+                    <ActivityIndicator color="#030712" />
+                  ) : (
+                    <Text style={styles.submitButtonText}>Confirm & Sign In</Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setGoogleStep('email')}
+                  style={{ marginTop: 12, alignItems: 'center' }}
+                >
+                  <Text style={{ color: '#94A3B8', fontSize: 13 }}>← Change Email</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -321,8 +496,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 24,
-    paddingBottom: 40,
+    paddingBottom: 80,
     paddingTop: 12,
+    flexGrow: 1,
   },
   backButton: {
     flexDirection: 'row',
@@ -424,7 +600,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   eyeIcon: {
-    padding: 4,
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   submitButton: {
     backgroundColor: '#10B981',
@@ -453,5 +631,63 @@ const styles = StyleSheet.create({
     color: '#34D399',
     fontSize: 14,
     fontWeight: '700',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#0F172A',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    padding: 22,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.5,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  modalHeaderTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  modalCloseButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#1E293B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCloseText: {
+    color: '#94A3B8',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  modalBody: {
+    gap: 14,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: '#94A3B8',
+    lineHeight: 18,
   },
 });
