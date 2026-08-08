@@ -449,7 +449,7 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl relative flex flex-col border border-gray-100">
             <div className="relative">
               <img
-                src={selectedReport.bounded_photo_url || selectedReport.photo_url}
+                src={selectedReport.photo_url || selectedReport.bounded_photo_url}
                 alt="Inspected context"
                 className="w-full h-64 object-cover"
               />
