@@ -1,6 +1,9 @@
 import os
+import io
 import threading
 import requests
+import imagehash
+from PIL import Image
 import cloudinary.uploader
 from math import radians, sin, cos, sqrt, atan2
 from django.utils import timezone
@@ -114,6 +117,50 @@ def submit_report(request):
         upload_result = cloudinary.uploader.upload(photo)
         photo_url = upload_result.get("secure_url")
 
+        # --------------------------------------------------------------------------
+        # 🟢 PERCEPTUAL IMAGE HASHING (DUPLICATE / FAKE RE-UPLOAD PHOTO DETECTION)
+        # --------------------------------------------------------------------------
+        # Using `imagehash` library to compute a perceptual hash (pHash) of the uploaded image.
+        # This checks if an identical or slightly modified photo was already submitted by comparing
+        # the Hamming distance between hashes. Identical/similar photos merge into existing reports.
+        # --------------------------------------------------------------------------
+        image_hash_str = ""
+        calculated_phash = None
+        try:
+            pil_image = Image.open(io.BytesIO(photo_bytes)).convert("RGB")
+            calculated_phash = imagehash.phash(pil_image)
+            image_hash_str = str(calculated_phash)
+        except Exception as img_err:
+            print("⚠️ Perceptual image hashing calculation failed:", img_err)
+
+        # Compare calculated pHash against all active reports (excluding resolved ones)
+        if calculated_phash is not None:
+            active_reports = WasteReport.objects.exclude(status="resolved").exclude(image_hash="").exclude(image_hash__isnull=True)
+            for existing_report in active_reports:
+                try:
+                    existing_hash = imagehash.hex_to_hash(existing_report.image_hash)
+                    # Hamming distance <= 6 indicates visually identical or near-duplicate photo
+                    distance = calculated_phash - existing_hash
+                    if distance <= 6:
+                        existing_report.confirmations += 1
+                        existing_report.save()
+                        serializer = WasteReportSerializer(existing_report)
+                        print(f"🛑 Perceptual Hashing duplicate detected (Hamming distance {distance}) against Report #{existing_report.id}")
+                        return Response({
+                            "success": True,
+                            "is_duplicate": True,
+                            "duplicate_type": "image_hash_match",
+                            "hamming_distance": distance,
+                            "message": f"Identical photo already submitted! Duplicate report detected (Hash Distance: {distance}). Report urgency updated.",
+                            "report": serializer.data,
+                            "report_id": existing_report.id,
+                            "photo_url": existing_report.photo_url,
+                            "waste_type": existing_report.waste_type,
+                            "category": existing_report.category
+                        }, status=status.HTTP_200_OK)
+                except Exception as hash_err:
+                    print(f"⚠️ Error comparing hash for Report #{existing_report.id}:", hash_err)
+
         # 2. Spatial deduplication check (if enabled)
         ENABLE_DEDUPLICATION = False
 
@@ -135,6 +182,7 @@ def submit_report(request):
                     return Response({
                         "success": True,
                         "is_duplicate": True,
+                        "duplicate_type": "spatial_proximity",
                         "message": "Report already exists nearby. Confirmation added.",
                         "report": serializer.data,
                         "report_id": report.id,
@@ -143,11 +191,12 @@ def submit_report(request):
                         "category": report.category
                     }, status=status.HTTP_200_OK)
 
-        # 3. Create new report immediately with initial defaults
+        # 3. Create new report immediately with initial defaults and calculated image_hash
         report = WasteReport.objects.create(
             citizen=request.user,
             photo_url=photo_url,
             bounded_photo_url=photo_url,
+            image_hash=image_hash_str,  # Saved for future perceptual image hash comparisons
             latitude=latitude,
             longitude=longitude,
             waste_type="UNKNOWN",

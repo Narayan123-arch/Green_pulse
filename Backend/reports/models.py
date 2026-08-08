@@ -33,9 +33,10 @@ class WasteReport(models.Model):
         related_name="reports"
     )
 
-    # Photo stored in Cloudinary
+    # Photo stored in Cloudinary & perceptual image hash for duplicate detection
     photo_url = models.URLField(max_length=500)
     bounded_photo_url = models.TextField(blank=True, null=True)
+    image_hash = models.CharField(max_length=64, blank=True, null=True, db_index=True)
 
     # GPS Location
     latitude  = models.FloatField()

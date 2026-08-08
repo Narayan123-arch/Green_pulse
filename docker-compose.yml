@@ -72,3 +72,4 @@ volumes:
   postgres_data:
   backend_venv:
   ai_venv:
+
