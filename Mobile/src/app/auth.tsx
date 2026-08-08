@@ -1,7 +1,6 @@
-// src/app/auth.tsx
-import AuthScreen from '../components/AuthScreen';
+import React from 'react';
+import AuthScreen from '../components/AuthScreen'; // Adjust path if AuthScreen is in components
 
-// Ensure this uses "export default"
 export default function AuthPage() {
   return <AuthScreen />;
 }

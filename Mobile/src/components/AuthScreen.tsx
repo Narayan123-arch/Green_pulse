@@ -13,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Mail, Lock, User, Eye, EyeOff } from 'lucide-react-native';
 
-// Step out of components/ -> src/ -> root to access assets/
 const logoIcon = require('../../assets/images/safacity-icon.png');
 
 export default function AuthScreen() {
@@ -27,12 +26,14 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
 
   const handleSubmit = () => {
-    // Handle auth logic here (e.g. Firebase, Supabase, backend API)
     if (isSignUp) {
       console.log('Registering user:', name, email, password);
     } else {
       console.log('Logging in user:', email, password);
     }
+
+    // Navigates directly to the route URL matching app/cit.tsx
+    router.replace('/cit');
   };
 
   return (
