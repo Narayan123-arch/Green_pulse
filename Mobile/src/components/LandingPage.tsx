@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
     StyleSheet,
     Text,
@@ -19,6 +19,7 @@ import {
     Users,
     BarChart3,
 } from 'lucide-react-native';
+import { getStoredToken } from '../services/api';
 
 // Step out of components/ -> src/ -> root to access assets/
 const logoIcon = require('../../assets/images/safacity-icon.png');
@@ -27,6 +28,14 @@ const { width } = Dimensions.get('window');
 
 export default function LandingPage() {
     const router = useRouter();
+
+    useEffect(() => {
+        getStoredToken().then((token) => {
+            if (token) {
+                router.replace('/cit');
+            }
+        });
+    }, []);
 
     const features = [
         {

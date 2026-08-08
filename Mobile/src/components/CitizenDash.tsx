@@ -11,9 +11,11 @@ import {
     Alert,
     ActivityIndicator,
     Modal,
+    RefreshControl,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
 import {
     MapPin,
     Camera,
@@ -31,10 +33,23 @@ import {
     RefreshCw,
     X,
     LucideIcon,
+    AlertCircle,
+    CheckCircle2,
+    Clock,
 } from 'lucide-react-native';
+import {
+    getMyReports,
+    submitReport,
+    getHeatmap,
+    getProfile,
+    logoutUser,
+    getStoredUser,
+    WasteReport,
+    HeatmapPoint,
+    UserProfile,
+} from '../services/api';
 
 export type TabType = 'home' | 'map' | 'profile';
-export type BadgeStatus = 'Verified' | 'Pending' | 'Resolved';
 
 export interface LocationData {
     address: string;
@@ -43,20 +58,11 @@ export interface LocationData {
     longitude: number | null;
 }
 
-export interface ReportItem {
-    id: string;
-    title: string;
-    location: string;
-    coordinates?: string;
-    time: string;
-    status: BadgeStatus;
-    imageUri: string;
-}
-
 export interface MenuItem {
     icon: LucideIcon;
     title: string;
     sub: string | null;
+    action?: string;
 }
 
 const COLORS = {
@@ -74,68 +80,47 @@ const COLORS = {
     badgeResolvedText: '#9CA3AF',
 };
 
-const INITIAL_REPORTS: ReportItem[] = [
-    {
-        id: '1',
-        title: 'Illegal Dumping',
-        location: 'Central Market, Gate 3',
-        coordinates: '27.7172° N, 85.3240° E',
-        time: '12 min ago',
-        status: 'Verified',
-        imageUri: 'https://picsum.photos/id/1018/200/200',
-    },
-    {
-        id: '2',
-        title: 'Overflowing Bin',
-        location: 'Park Street Junction',
-        coordinates: '27.7150° N, 85.3210° E',
-        time: '1 hr ago',
-        status: 'Pending',
-        imageUri: 'https://picsum.photos/id/1056/200/200',
-    },
-    {
-        id: '3',
-        title: 'Hazardous Waste',
-        location: 'Industrial Area, Block B',
-        coordinates: '27.7100° N, 85.3180° E',
-        time: '3 hr ago',
-        status: 'Resolved',
-        imageUri: 'https://picsum.photos/id/1043/200/200',
-    },
-];
-
 const MENU_ITEMS: MenuItem[] = [
-    { icon: Bell, title: 'Notifications', sub: '3 unread messages' },
-    { icon: MapPin, title: 'Saved Locations', sub: '5 saved zones' },
-    { icon: Globe, title: 'Language', sub: 'English' },
-    { icon: Lock, title: 'Privacy & Security', sub: 'Manage app permissions' },
-    { icon: Phone, title: 'Help & Support', sub: 'Contact civic team' },
-    { icon: LogOut, title: 'Sign Out', sub: null },
+    { icon: Bell, title: 'Notifications', sub: '3 unread updates' },
+    { icon: MapPin, title: 'Saved Zones', sub: 'Kathmandu Civic Sectors' },
+    { icon: Globe, title: 'Language', sub: 'English / Nepali' },
+    { icon: Lock, title: 'Privacy & Permissions', sub: 'Location & Camera active' },
+    { icon: Phone, title: 'Help & Civic Support', sub: 'SafaCity Helpline 103' },
+    { icon: LogOut, title: 'Sign Out', sub: 'End session', action: 'logout' },
 ];
 
-const StatusBadge: React.FC<{ status: BadgeStatus }> = ({ status }) => {
-    let bgColor = COLORS.badgeVerifiedBg;
-    let textColor = COLORS.badgeVerifiedText;
+const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
+    let bgColor = COLORS.badgePendingBg;
+    let textColor = COLORS.badgePendingText;
+    let label = 'Reported';
 
-    if (status === 'Pending') {
-        bgColor = COLORS.badgePendingBg;
-        textColor = COLORS.badgePendingText;
-    } else if (status === 'Resolved') {
+    if (status === 'resolved') {
         bgColor = COLORS.badgeResolvedBg;
         textColor = COLORS.badgeResolvedText;
+        label = 'Resolved';
+    } else if (status === 'in_progress' || status === 'acknowledged') {
+        bgColor = COLORS.badgeVerifiedBg;
+        textColor = COLORS.badgeVerifiedText;
+        label = status === 'in_progress' ? 'In Progress' : 'Acknowledged';
     }
 
     return (
         <View style={[styles.badge, { backgroundColor: bgColor }]}>
-            <Text style={[styles.badgeText, { color: textColor }]}>{status}</Text>
+            <Text style={[styles.badgeText, { color: textColor }]}>{label}</Text>
         </View>
     );
 };
 
 export default function CitizenDash() {
+    const router = useRouter();
     const [activeTab, setActiveTab] = useState<TabType>('home');
-    const [reports, setReports] = useState<ReportItem[]>(INITIAL_REPORTS);
+    const [reports, setReports] = useState<WasteReport[]>([]);
+    const [heatmapPoints, setHeatmapPoints] = useState<HeatmapPoint[]>([]);
+    const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+
+    const [loadingReports, setLoadingReports] = useState<boolean>(false);
     const [loadingLocation, setLoadingLocation] = useState<boolean>(false);
+    const [submittingReport, setSubmittingReport] = useState<boolean>(false);
     const [uploadModalVisible, setUploadModalVisible] = useState<boolean>(false);
 
     const [currentLocation, setCurrentLocation] = useState<LocationData>({
@@ -150,7 +135,7 @@ export default function CitizenDash() {
         try {
             const { status } = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
-                Alert.alert('Permission Denied', 'Location access is required.');
+                Alert.alert('Permission Denied', 'Location access is required for geotagging reports.');
                 setLoadingLocation(false);
                 return null;
             }
@@ -192,35 +177,80 @@ export default function CitizenDash() {
         }
     };
 
+    const loadBackendData = async () => {
+        setLoadingReports(true);
+        try {
+            const [reportRes, heatmapRes, profileRes] = await Promise.allSettled([
+                getMyReports(),
+                getHeatmap(),
+                getProfile().catch(() => getStoredUser()),
+            ]);
+
+            if (reportRes.status === 'fulfilled' && reportRes.value.reports) {
+                setReports(reportRes.value.reports);
+            }
+            if (heatmapRes.status === 'fulfilled' && heatmapRes.value.data) {
+                setHeatmapPoints(heatmapRes.value.data);
+            }
+            if (profileRes.status === 'fulfilled' && profileRes.value) {
+                setUserProfile(profileRes.value as UserProfile);
+            }
+        } catch (err: any) {
+            console.error('Error fetching backend data:', err);
+        } finally {
+            setLoadingReports(false);
+        }
+    };
+
     useEffect(() => {
         fetchCurrentLocation();
+        loadBackendData();
     }, []);
 
-    const addNewReport = (imageUri: string, locationData: LocationData | null) => {
-        const newReport: ReportItem = {
-            id: Date.now().toString(),
-            title: 'Waste Issue Report',
-            location: locationData?.address || currentLocation.address,
-            coordinates: locationData?.coordsText || currentLocation.coordsText,
-            time: 'Just now',
-            status: 'Pending',
-            imageUri,
-        };
+    const handleReportUpload = async (photoUri: string) => {
+        setUploadModalVisible(false);
+        setSubmittingReport(true);
 
-        setReports([newReport, ...reports]);
-        Alert.alert('Report Submitted', 'Your report was attached successfully.');
+        try {
+            let loc = currentLocation;
+            if (!loc.latitude || !loc.longitude) {
+                const freshLoc = await fetchCurrentLocation();
+                if (freshLoc) loc = freshLoc;
+            }
+
+            const lat = loc.latitude || 27.7172;
+            const lng = loc.longitude || 85.3240;
+
+            const result = await submitReport(photoUri, lat, lng, `Reported via SafaCity Mobile at ${loc.address}`);
+
+            setSubmittingReport(false);
+
+            if (result.is_duplicate) {
+                Alert.alert(
+                    'Duplicate Report Merged',
+                    result.message || 'An identical or nearby report has already been logged. Confirmation added!'
+                );
+            } else {
+                Alert.alert(
+                    'Report Submitted',
+                    'Your waste report was uploaded to Cloudinary and dispatched for AI inference!'
+                );
+            }
+
+            loadBackendData();
+        } catch (error: any) {
+            setSubmittingReport(false);
+            Alert.alert('Upload Failed', error?.message || 'Could not submit report to server.');
+        }
     };
 
     const handleLaunchCamera = async () => {
-        setUploadModalVisible(false);
         const cameraPerm = await ImagePicker.requestCameraPermissionsAsync();
-
         if (!cameraPerm.granted) {
             Alert.alert('Permission Required', 'Camera access is required.');
             return;
         }
 
-        const freshLocation = await fetchCurrentLocation();
         const result = await ImagePicker.launchCameraAsync({
             mediaTypes: ['images'],
             allowsEditing: true,
@@ -228,20 +258,17 @@ export default function CitizenDash() {
         });
 
         if (!result.canceled && result.assets && result.assets.length > 0) {
-            addNewReport(result.assets[0].uri, freshLocation);
+            handleReportUpload(result.assets[0].uri);
         }
     };
 
     const handlePickImage = async () => {
-        setUploadModalVisible(false);
         const libraryPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
         if (!libraryPerm.granted) {
             Alert.alert('Permission Required', 'Gallery access is required.');
             return;
         }
 
-        const freshLocation = await fetchCurrentLocation();
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'],
             allowsEditing: true,
@@ -249,13 +276,37 @@ export default function CitizenDash() {
         });
 
         if (!result.canceled && result.assets && result.assets.length > 0) {
-            addNewReport(result.assets[0].uri, freshLocation);
+            handleReportUpload(result.assets[0].uri);
         }
     };
+
+    const handleSignOut = () => {
+        Alert.alert('Sign Out', 'Are you sure you want to end your session?', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Sign Out',
+                style: 'destructive',
+                onPress: async () => {
+                    await logoutUser();
+                    router.replace('/auth');
+                },
+            },
+        ]);
+    };
+
+    const resolvedCount = reports.filter((r) => r.status === 'resolved').length;
 
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor={COLORS.bg} />
+
+            {/* FULL SCREEN SUBMISSION SPINNER */}
+            {submittingReport && (
+                <View style={styles.loadingOverlay}>
+                    <ActivityIndicator size="large" color={COLORS.accentGreen} />
+                    <Text style={styles.loadingOverlayText}>Uploading Photo & Processing AI...</Text>
+                </View>
+            )}
 
             <View style={{ flex: 1 }}>
                 {activeTab === 'home' && (
@@ -263,16 +314,28 @@ export default function CitizenDash() {
                         reports={reports}
                         currentLocation={currentLocation}
                         loadingLocation={loadingLocation}
+                        loadingReports={loadingReports}
+                        userProfile={userProfile}
+                        onRefreshData={loadBackendData}
                         onRefreshLocation={fetchCurrentLocation}
                         onOpenUploadModal={() => setUploadModalVisible(true)}
                         onNavigateMap={() => setActiveTab('map')}
                     />
                 )}
-                {activeTab === 'map' && <MapView currentLocation={currentLocation} />}
-                {activeTab === 'profile' && <ProfileView reportCount={reports.length} />}
+                {activeTab === 'map' && (
+                    <MapView currentLocation={currentLocation} heatmapPoints={heatmapPoints} />
+                )}
+                {activeTab === 'profile' && (
+                    <ProfileView
+                        userProfile={userProfile}
+                        reportCount={reports.length}
+                        resolvedCount={resolvedCount}
+                        onSignOut={handleSignOut}
+                    />
+                )}
             </View>
 
-            {/* FLOATING CAMERA BUTTON - FLOATED ABOVE NAV BAR ON THE RIGHT */}
+            {/* FLOATING CAMERA BUTTON */}
             <TouchableOpacity
                 style={styles.fabCameraRight}
                 activeOpacity={0.8}
@@ -281,7 +344,7 @@ export default function CitizenDash() {
                 <Camera size={24} color="#FFFFFF" />
             </TouchableOpacity>
 
-            {/* CLEAN 3-ITEM BOTTOM NAV */}
+            {/* BOTTOM NAV */}
             <View style={styles.bottomNav}>
                 <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('home')}>
                     <HomeIcon size={22} color={activeTab === 'home' ? COLORS.accentGreen : COLORS.textSub} />
@@ -318,7 +381,7 @@ export default function CitizenDash() {
                                 <X size={20} color={COLORS.textSub} />
                             </TouchableOpacity>
                         </View>
-                        <Text style={styles.modalSub}>Select photo source to tag coordinates</Text>
+                        <Text style={styles.modalSub}>Select photo source to tag live GPS location</Text>
 
                         <View style={styles.modalOptions}>
                             <TouchableOpacity style={styles.modalOptionBtn} onPress={handleLaunchCamera}>
@@ -327,7 +390,7 @@ export default function CitizenDash() {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.modalOptionTitle}>Take Photo</Text>
-                                    <Text style={styles.modalOptionSub}>Use camera with auto GPS tagging</Text>
+                                    <Text style={styles.modalOptionSub}>Use camera with auto GPS geotagging</Text>
                                 </View>
                                 <ChevronRight size={18} color={COLORS.textSub} />
                             </TouchableOpacity>
@@ -338,7 +401,7 @@ export default function CitizenDash() {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.modalOptionTitle}>Choose from Gallery</Text>
-                                    <Text style={styles.modalOptionSub}>Select existing image from library</Text>
+                                    <Text style={styles.modalOptionSub}>Select existing image from phone</Text>
                                 </View>
                                 <ChevronRight size={18} color={COLORS.textSub} />
                             </TouchableOpacity>
@@ -351,19 +414,40 @@ export default function CitizenDash() {
 }
 
 const HomeView: React.FC<{
-    reports: ReportItem[];
+    reports: WasteReport[];
     currentLocation: LocationData;
     loadingLocation: boolean;
+    loadingReports: boolean;
+    userProfile: UserProfile | null;
+    onRefreshData: () => void;
     onRefreshLocation: () => void;
     onOpenUploadModal: () => void;
     onNavigateMap: () => void;
-}> = ({ reports, currentLocation, loadingLocation, onRefreshLocation, onOpenUploadModal, onNavigateMap }) => (
-    <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+}> = ({
+    reports,
+    currentLocation,
+    loadingLocation,
+    loadingReports,
+    userProfile,
+    onRefreshData,
+    onRefreshLocation,
+    onOpenUploadModal,
+    onNavigateMap,
+}) => (
+    <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+            <RefreshControl refreshing={loadingReports} onRefresh={onRefreshData} tintColor={COLORS.accentGreen} />
+        }
+    >
         <Text style={styles.greeting}>Welcome back,</Text>
         <View style={styles.userHeader}>
-            <Text style={styles.userName}>SafaCity User👋</Text>
+            <Text style={styles.userName}>{userProfile?.username || 'SafaCity Citizen'} 👋</Text>
             <View style={styles.avatar}>
-                <Text style={styles.avatarText}>CU</Text>
+                <Text style={styles.avatarText}>
+                    {(userProfile?.username || 'CU').substring(0, 2).toUpperCase()}
+                </Text>
             </View>
         </View>
 
@@ -404,7 +488,7 @@ const HomeView: React.FC<{
             <TouchableOpacity
                 style={styles.actionCard}
                 activeOpacity={0.7}
-                onPress={() => Alert.alert('Impact Summary', `Total reports filed: ${reports.length}`)}
+                onPress={() => Alert.alert('Impact Summary', `Total reports submitted: ${reports.length}`)}
             >
                 <BarChart2 size={24} color={COLORS.accentGreen} style={styles.actionIcon} />
                 <Text style={styles.actionTitle}>My Impact</Text>
@@ -413,84 +497,116 @@ const HomeView: React.FC<{
         </View>
 
         <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>RECENT REPORTS</Text>
-            <TouchableOpacity onPress={() => Alert.alert('Reports', 'Showing all user reports.')}>
-                <Text style={styles.seeAllText}>See all</Text>
+            <Text style={styles.sectionTitle}>MY RECENT REPORTS ({reports.length})</Text>
+            <TouchableOpacity onPress={onRefreshData}>
+                <Text style={styles.seeAllText}>Refresh</Text>
             </TouchableOpacity>
         </View>
 
         <View style={styles.reportList}>
-            {reports.map((item) => (
-                <TouchableOpacity
-                    key={item.id}
-                    style={styles.reportCard}
-                    activeOpacity={0.8}
-                    onPress={() =>
-                        Alert.alert(item.title, `${item.location}\n${item.coordinates || ''}\nStatus: ${item.status}`)
-                    }
-                >
-                    <Image source={{ uri: item.imageUri }} style={styles.reportThumb} />
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.reportTitle}>{item.title}</Text>
-                        <Text style={styles.reportSub} numberOfLines={1}>
-                            {item.location}
-                        </Text>
-                        <View style={styles.badgeRow}>
-                            <StatusBadge status={item.status} />
-                            <Text style={styles.reportTime}>{item.time}</Text>
+            {reports.length === 0 ? (
+                <View style={styles.emptyCard}>
+                    <AlertCircle size={32} color={COLORS.textSub} style={{ marginBottom: 8 }} />
+                    <Text style={styles.emptyTitle}>No reports submitted yet</Text>
+                    <Text style={styles.emptySub}>Tap the camera button to submit your first waste report!</Text>
+                </View>
+            ) : (
+                reports.map((item) => (
+                    <TouchableOpacity
+                        key={item.id}
+                        style={styles.reportCard}
+                        activeOpacity={0.8}
+                        onPress={() =>
+                            Alert.alert(
+                                `Report #${item.id}`,
+                                `Waste Type: ${item.waste_type}\nCategory: ${item.category}\nConfirmations: ${item.confirmations}\nDescription: ${item.description || 'N/A'}\nStatus: ${item.status}`
+                            )
+                        }
+                    >
+                        <Image
+                            source={{ uri: item.bounded_photo_url || item.photo_url }}
+                            style={styles.reportThumb}
+                        />
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.reportTitle}>{item.waste_type || 'Waste Report'}</Text>
+                            <Text style={styles.reportSub} numberOfLines={1}>
+                                {item.latitude.toFixed(4)}°, {item.longitude.toFixed(4)}° · {item.category}
+                            </Text>
+                            <View style={styles.badgeRow}>
+                                <StatusBadge status={item.status} />
+                                <Text style={styles.reportTime}>
+                                    {new Date(item.created_at).toLocaleDateString()}
+                                </Text>
+                            </View>
                         </View>
-                    </View>
-                </TouchableOpacity>
-            ))}
+                    </TouchableOpacity>
+                ))
+            )}
         </View>
     </ScrollView>
 );
 
-const MapView: React.FC<{ currentLocation: LocationData }> = ({ currentLocation }) => (
-    <View style={{ padding: 20 }}>
-        <Text style={styles.userName}>Incidents Overview</Text>
+const MapView: React.FC<{ currentLocation: LocationData; heatmapPoints: HeatmapPoint[] }> = ({
+    currentLocation,
+    heatmapPoints,
+}) => (
+    <View style={{ padding: 20, flex: 1 }}>
+        <Text style={styles.userName}>Live Incidents Overview</Text>
         <Text style={styles.greeting}>
-            {currentLocation.latitude ? `Center: ${currentLocation.address}` : 'Active report pins'}
+            {heatmapPoints.length > 0 ? `${heatmapPoints.length} active waste locations logged` : 'Map heatmap syncing...'}
         </Text>
 
         <View style={styles.mapCanvas}>
-            <TouchableOpacity
-                style={[styles.pin, { backgroundColor: '#EF4444', top: '25%', left: '35%' }]}
-                onPress={() => Alert.alert('Hotspot', 'Critical Illegal Dumping Zone')}
-            />
-            <TouchableOpacity
-                style={[styles.pin, { backgroundColor: '#10B981', top: '35%', left: '70%' }]}
-                onPress={() => Alert.alert('Resolved', 'Cleaned Waste Collector Site')}
-            />
-            <TouchableOpacity
-                style={[styles.pin, { backgroundColor: '#F59E0B', top: '55%', left: '40%' }]}
-                onPress={() => Alert.alert('Pending', 'Uncollected Waste Container')}
-            />
+            {heatmapPoints.map((point, index) => {
+                const topPercent = Math.min(85, Math.max(10, ((point.lat % 0.05) / 0.05) * 100));
+                const leftPercent = Math.min(85, Math.max(10, ((point.lng % 0.05) / 0.05) * 100));
+                const color = point.category === 'recyclable' ? '#10B981' : '#F59E0B';
 
-            <View style={[styles.userPin, { top: '48%', left: '52%' }]}>
+                return (
+                    <TouchableOpacity
+                        key={index}
+                        style={[styles.pin, { backgroundColor: color, top: `${topPercent}%`, left: `${leftPercent}%` }]}
+                        onPress={() =>
+                            Alert.alert(
+                                `Waste Incident`,
+                                `Type: ${point.waste_type}\nCategory: ${point.category}\nConfirmations: ${point.intensity}`
+                            )
+                        }
+                    />
+                );
+            })}
+
+            <View style={[styles.userPin, { top: '50%', left: '50%' }]}>
                 <View style={styles.userPinInner} />
             </View>
         </View>
     </View>
 );
 
-const ProfileView: React.FC<{ reportCount: number }> = ({ reportCount }) => (
+const ProfileView: React.FC<{
+    userProfile: UserProfile | null;
+    reportCount: number;
+    resolvedCount: number;
+    onSignOut: () => void;
+}> = ({ userProfile, reportCount, resolvedCount, onSignOut }) => (
     <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.profileHeader}>
             <View style={[styles.avatar, styles.largeAvatar]}>
-                <Text style={styles.largeAvatarText}>CU</Text>
+                <Text style={styles.largeAvatarText}>
+                    {(userProfile?.username || 'CU').substring(0, 2).toUpperCase()}
+                </Text>
             </View>
-            <Text style={styles.userName}>Citizen User</Text>
-            <Text style={styles.greeting}>citizen@greenpulse.org</Text>
+            <Text style={styles.userName}>{userProfile?.username || 'Citizen User'}</Text>
+            <Text style={styles.greeting}>{userProfile?.email || 'citizen@greenpulse.org'}</Text>
         </View>
 
         <View style={styles.statsRow}>
             <View style={styles.statCard}>
                 <Text style={styles.statValue}>{reportCount}</Text>
-                <Text style={styles.statLabel}>Reports</Text>
+                <Text style={styles.statLabel}>Total Reports</Text>
             </View>
             <View style={styles.statCard}>
-                <Text style={styles.statValue}>12</Text>
+                <Text style={styles.statValue}>{resolvedCount}</Text>
                 <Text style={styles.statLabel}>Resolved</Text>
             </View>
         </View>
@@ -498,16 +614,21 @@ const ProfileView: React.FC<{ reportCount: number }> = ({ reportCount }) => (
         <View style={styles.menuList}>
             {MENU_ITEMS.map((item, index) => {
                 const Icon = item.icon;
+                const isLogout = item.action === 'logout';
                 return (
                     <TouchableOpacity
                         key={index}
                         style={styles.menuItem}
                         activeOpacity={0.7}
-                        onPress={() => Alert.alert(item.title, item.sub ? item.sub : 'Option selected')}
+                        onPress={isLogout ? onSignOut : () => Alert.alert(item.title, item.sub || 'Option selected')}
                     >
-                        <Icon size={20} color={COLORS.accentGreen} style={{ marginRight: 12 }} />
+                        <Icon
+                            size={20}
+                            color={isLogout ? '#EF4444' : COLORS.accentGreen}
+                            style={{ marginRight: 12 }}
+                        />
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.menuTitle}>{item.title}</Text>
+                            <Text style={[styles.menuTitle, isLogout && { color: '#EF4444' }]}>{item.title}</Text>
                             {item.sub && <Text style={styles.menuSub}>{item.sub}</Text>}
                         </View>
                         <ChevronRight size={16} color={COLORS.textSub} />
@@ -630,6 +751,26 @@ const styles = StyleSheet.create({
     reportList: {
         gap: 12,
     },
+    emptyCard: {
+        backgroundColor: COLORS.cardBg,
+        borderRadius: 16,
+        padding: 24,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        marginVertical: 10,
+    },
+    emptyTitle: {
+        color: COLORS.textMain,
+        fontWeight: 'bold',
+        fontSize: 15,
+    },
+    emptySub: {
+        color: COLORS.textSub,
+        fontSize: 12,
+        textAlign: 'center',
+        marginTop: 4,
+    },
     reportCard: {
         backgroundColor: COLORS.cardBg,
         borderRadius: 16,
@@ -644,6 +785,7 @@ const styles = StyleSheet.create({
         width: 56,
         height: 56,
         borderRadius: 12,
+        backgroundColor: '#1E2C35',
     },
     reportTitle: {
         color: COLORS.textMain,
@@ -676,7 +818,7 @@ const styles = StyleSheet.create({
     },
     mapCanvas: {
         width: '100%',
-        height: 500,
+        height: 450,
         backgroundColor: '#02050A',
         borderRadius: 16,
         marginTop: 16,
@@ -686,9 +828,11 @@ const styles = StyleSheet.create({
     },
     pin: {
         position: 'absolute',
-        width: 16,
-        height: 16,
-        borderRadius: 8,
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        borderWidth: 2,
+        borderColor: '#FFFFFF',
     },
     userPin: {
         position: 'absolute',
@@ -798,16 +942,15 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.accentGreen,
         alignItems: 'center',
         justifyContent: 'center',
-        elevation: 8,
-        shadowColor: COLORS.accentGreen,
+        elevation: 6,
+        shadowColor: '#10B981',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.4,
+        shadowOpacity: 0.3,
         shadowRadius: 6,
-        zIndex: 10,
     },
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.7)',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
         justifyContent: 'flex-end',
     },
     modalContent: {
@@ -824,9 +967,9 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     modalTitle: {
-        color: COLORS.textMain,
         fontSize: 18,
         fontWeight: 'bold',
+        color: COLORS.textMain,
     },
     modalSub: {
         color: COLORS.textSub,
@@ -842,13 +985,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: COLORS.bg,
         borderRadius: 16,
-        padding: 14,
+        padding: 16,
         borderWidth: 1,
         borderColor: COLORS.border,
     },
     modalOptionIcon: {
-        width: 42,
-        height: 42,
+        width: 44,
+        height: 44,
         borderRadius: 12,
         backgroundColor: 'rgba(16, 185, 129, 0.1)',
         alignItems: 'center',
@@ -858,11 +1001,24 @@ const styles = StyleSheet.create({
     modalOptionTitle: {
         color: COLORS.textMain,
         fontSize: 15,
-        fontWeight: '600',
+        fontWeight: 'bold',
     },
     modalOptionSub: {
         color: COLORS.textSub,
-        fontSize: 11,
+        fontSize: 12,
         marginTop: 2,
+    },
+    loadingOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(4, 8, 15, 0.85)',
+        zIndex: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    loadingOverlayText: {
+        color: COLORS.textMain,
+        marginTop: 12,
+        fontSize: 14,
+        fontWeight: '600',
     },
 });
