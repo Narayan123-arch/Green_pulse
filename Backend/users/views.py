@@ -162,12 +162,13 @@ def google_login_view(request):
         </body>
         </html>
         """
+        print(f"🔑 [OTP LOG] Verification OTP for {email}: {otp_record.otp}", flush=True)
         try:
             msg = EmailMultiAlternatives(subject=subject, body=plain_text, to=[email])
             msg.attach_alternative(html_content, "text/html")
-            msg.send(fail_silently=True)
+            msg.send(fail_silently=False)
         except Exception as err:
-            print("Failed to send Google verification email:", err)
+            print("Failed to send Google verification email:", err, flush=True)
 
         return Response({
             "requires_verification": True,
@@ -325,6 +326,7 @@ def forgot_password_view(request):
     </html>
     """
 
+    print(f"🔑 [OTP LOG] Reset OTP for {email}: {otp_record.otp}", flush=True)
     try:
         msg = EmailMultiAlternatives(
             subject=subject,
@@ -334,10 +336,8 @@ def forgot_password_view(request):
         msg.attach_alternative(html_content, "text/html")
         msg.send(fail_silently=False)
     except Exception as e:
-        return Response(
-            {"error": f"Failed to send email: {str(e)}"},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+        print(f"⚠️ Failed to send reset email to {email}: {str(e)}", flush=True)
+        # Still return 200 so UI receives OTP request confirmation (OTP logged in server stdout)
 
     return Response(
         {"message": "If this email is registered, an OTP has been sent."},

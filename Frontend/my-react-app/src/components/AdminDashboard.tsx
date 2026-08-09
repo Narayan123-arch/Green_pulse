@@ -22,7 +22,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import AdminHeatmap from './Map/Adminmap';
-import { getAllReports, updateStatus } from '../services/api';
+import { getAllReports, updateStatus, deleteReport } from '../services/api';
 
 // Path to your transparent SafaCity square emblem PNG (e.g. 88x88 px)
 import safaCityIcon from '../assets/safacity-icon.png';
@@ -155,10 +155,18 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
     document.body.removeChild(link);
   };
 
-  const handleDeleteReport = (id: string) => {
-    if (!confirm('Are you sure you want to delete this report?')) return;
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    setSelectedReport(null);
+  const handleDeleteReport = async (id: string) => {
+    if (!confirm(`Are you sure you want to delete report #${id}? This action cannot be undone.`)) return;
+    try {
+      await deleteReport(Number(id));
+      setReports((prev) => prev.filter((r) => r.id !== id));
+      if (selectedReport && selectedReport.id === id) {
+        setSelectedReport(null);
+      }
+    } catch (error) {
+      console.error("Failed to delete report on backend:", error);
+      alert("Failed to delete report. Please try again.");
+    }
   };
 
   const getStatusBadge = (s: WasteReport['status']) => {
@@ -429,13 +437,22 @@ export function AdminDashboard({ onSignOut }: AdminDashboardProps) {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => setSelectedReport(report)}
-                    className="w-full py-2 bg-gray-50 border border-gray-200 text-gray-700 font-bold text-xs rounded-xl hover:bg-violet-600 hover:text-white hover:border-transparent transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Review Classification
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setSelectedReport(report)}
+                      className="flex-1 py-2 bg-gray-50 border border-gray-200 text-gray-700 font-bold text-xs rounded-xl hover:bg-violet-600 hover:text-white hover:border-transparent transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Review Classification
+                    </button>
+                    <button
+                      onClick={() => handleDeleteReport(report.id)}
+                      className="p-2 bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white hover:border-transparent rounded-xl transition-all flex items-center justify-center cursor-pointer"
+                      title="Delete Report"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

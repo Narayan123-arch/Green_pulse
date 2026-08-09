@@ -203,3 +203,25 @@ export async function updateStatus(
 
   return response.json();
 }
+
+/**
+ * Delete a waste report by ID.
+ */
+export async function deleteReport(reportId: number): Promise<{ success: boolean; message: string }> {
+  const token = getAuthToken();
+
+  const response = await fetch(`${BASE_URL}/reports/delete/${reportId}/`, {
+    method: "DELETE",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || errorData.detail || "Failed to delete report");
+  }
+
+  return response.json();
+}
