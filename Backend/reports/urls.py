@@ -4,7 +4,8 @@ from .views import (
     my_reports,
     all_reports,
     get_heatmap,
-    update_status
+    update_status,
+    delete_report
 )
 
 urlpatterns = [
@@ -13,4 +14,5 @@ urlpatterns = [
     path('all/', all_reports, name='all_reports'),
     path('heatmap/', get_heatmap, name='get_heatmap'),
     path('update-status/<int:report_id>/', update_status, name='update_status'),
+    path('delete/<int:report_id>/', delete_report, name='delete_report'),
 ]

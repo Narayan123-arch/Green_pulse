@@ -336,3 +336,22 @@ def update_status(request, report_id):
         "message": f"Report #{report.id} updated successfully",
         "report": serializer.data
     }, status=status.HTTP_200_OK)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_report(request, report_id):
+    """
+    DELETE /api/reports/delete/<report_id>/
+    Deletes a waste report by ID.
+    """
+    try:
+        report = WasteReport.objects.get(id=report_id)
+    except WasteReport.DoesNotExist:
+        return Response({"error": "Waste report not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    report.delete()
+    return Response({
+        "success": True,
+        "message": f"Report #{report_id} deleted successfully"
+    }, status=status.HTTP_200_OK)

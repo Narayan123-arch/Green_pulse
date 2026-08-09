@@ -56,6 +56,7 @@ import {
     HeatmapPoint,
     UserProfile,
 } from '../services/api';
+import { getApiBaseUrl, setCustomApiBaseUrl, resetCustomApiBaseUrl, DEFAULT_API_BASE_URL } from '../services/config';
 
 
 
@@ -111,7 +112,7 @@ export const DARK_COLORS = {
     mapBg: '#04080F',
 };
 
-const getMenuItems = (isDarkMode: boolean): MenuItem[] => [
+const getMenuItems = (isDarkMode: boolean, currentApiUrl: string): MenuItem[] => [
     {
         icon: isDarkMode ? Sun : Moon,
         title: 'App Theme',
@@ -120,9 +121,9 @@ const getMenuItems = (isDarkMode: boolean): MenuItem[] => [
     },
     {
         icon: Globe,
-        title: 'Language',
-        sub: 'English (US)',
-        action: 'language',
+        title: 'Server Endpoint IP',
+        sub: currentApiUrl || DEFAULT_API_BASE_URL,
+        action: 'server_url',
     },
     {
         icon: Phone,
@@ -1078,7 +1079,32 @@ const ProfileView: React.FC<{
     colors: typeof LIGHT_COLORS;
     styles: any;
 }> = ({ userProfile, reportCount, resolvedCount, onSignOut, isDarkMode, onToggleTheme, colors, styles }) => {
-    const menuItems = getMenuItems(isDarkMode);
+    const [currentApiUrl, setCurrentApiUrl] = useState<string>(DEFAULT_API_BASE_URL);
+
+    useEffect(() => {
+        getApiBaseUrl().then((url) => setCurrentApiUrl(url));
+    }, []);
+
+    const handleServerUrlChange = () => {
+        Alert.alert(
+            'Server Endpoint IP',
+            `Connected Server:\n${currentApiUrl}\n\nDefault Server:\n${DEFAULT_API_BASE_URL}`,
+            [
+                {
+                    text: 'Reset to Default',
+                    onPress: async () => {
+                        await resetCustomApiBaseUrl();
+                        const updated = await getApiBaseUrl();
+                        setCurrentApiUrl(updated);
+                        Alert.alert('Server Reset', `Server IP reset to: ${updated}`);
+                    },
+                },
+                { text: 'OK', style: 'cancel' },
+            ]
+        );
+    };
+
+    const menuItems = getMenuItems(isDarkMode, currentApiUrl);
 
     return (
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -1108,6 +1134,7 @@ const ProfileView: React.FC<{
                     const Icon = item.icon;
                     const isLogout = item.action === 'logout';
                     const isTheme = item.action === 'theme';
+                    const isServer = item.action === 'server_url';
                     return (
                         <TouchableOpacity
                             key={index}
@@ -1121,6 +1148,8 @@ const ProfileView: React.FC<{
                                     onSignOut();
                                 } else if (isTheme) {
                                     onToggleTheme();
+                                } else if (isServer) {
+                                    handleServerUrlChange();
                                 } else {
                                     Alert.alert(item.title, item.sub || 'Option selected');
                                 }
