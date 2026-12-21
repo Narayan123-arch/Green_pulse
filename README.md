@@ -204,6 +204,3 @@ Institution: NCIT
 Email: [narayan.231718@ncit.edu.np](mailto:narayan.231718@ncit.edu.np)
 GitHub: [@Narayan123-arch](https://github.com/Narayan123-arch)
 
-## License
-
-This project is licensed under the **TODO** License. See the `LICENSE` file for details.
